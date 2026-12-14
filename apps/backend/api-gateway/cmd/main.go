@@ -2,10 +2,12 @@ package main
 
 import (
 	"log"
+	"os"
+	"strings"
 	"time"
 
-	"github.com/elverse/api-gateway/internal/config"
-	"github.com/elverse/api-gateway/internal/middleware"
+	"github.com/el-verse-ecosystem/el-verse-ecosystem-one/apps/backend/api-gateway/internal/config"
+	"github.com/el-verse-ecosystem/el-verse-ecosystem-one/apps/backend/api-gateway/internal/middleware"
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/cors"
 	"github.com/gofiber/fiber/v2/middleware/limiter"
@@ -54,25 +56,36 @@ func main() {
 			return nil
 		}
 	}
+	serviceTarget := func(env, fallback string) string {
+		if target := strings.TrimRight(os.Getenv(env), "/"); target != "" {
+			return target
+		}
+		return fallback
+	}
 
-	app.All("/v1/auth/*", proxyService("http://localhost:10001"))
-	app.All("/v1/elcoders/auth/*", proxyService("http://localhost:10001"))
-	app.All("/v1/elspace/auth/*", proxyService("http://localhost:10001"))
-	app.All("/v1/payments/*", proxyService("http://localhost:10002"))
-	app.All("/v1/elcoders/payments/*", proxyService("http://localhost:10002"))
-	app.All("/v1/elspace/payments/*", proxyService("http://localhost:10002"))
-	app.All("/v1/elcoders/payouts/*", proxyService("http://localhost:10002"))
-	app.All("/v1/elspace/payouts/*", proxyService("http://localhost:10002"))
-	app.Post("/v1/elspace/freelancer/payouts/request", proxyService("http://localhost:10002"))
-	app.Post("/v1/elcoders/bank-accounts", proxyService("http://localhost:10002"))
-	app.Post("/v1/elspace/bank-accounts", proxyService("http://localhost:10002"))
-	app.Get("/v1/elcoders/admin/payouts", proxyService("http://localhost:10002"))
-	app.Get("/v1/elspace/admin/payouts", proxyService("http://localhost:10002"))
-	app.All("/v1/elcoders/admin/payouts/*", proxyService("http://localhost:10002"))
-	app.All("/v1/elspace/admin/payouts/*", proxyService("http://localhost:10002"))
+	authTarget := serviceTarget("AUTH_SERVICE_URL", "http://localhost:10001")
+	paymentTarget := serviceTarget("PAYMENT_SERVICE_URL", "http://localhost:10002")
+	elcodersTarget := serviceTarget("ELCODERS_SERVICE_URL", "http://localhost:10011")
+	presidentTarget := serviceTarget("PRESIDENT_SERVICE_URL", "http://localhost:10012")
+	app.All("/v1/auth/*", proxyService(authTarget))
+	app.All("/v1/elcoders/auth/*", proxyService(authTarget))
+	app.All("/v1/elspace/auth/*", proxyService(authTarget))
+	app.All("/v1/president/*", proxyService(presidentTarget))
+	app.All("/v1/payments/*", proxyService(paymentTarget))
+	app.All("/v1/elcoders/payments/*", proxyService(paymentTarget))
+	app.All("/v1/elspace/payments/*", proxyService(paymentTarget))
+	app.All("/v1/elcoders/payouts/*", proxyService(paymentTarget))
+	app.All("/v1/elspace/payouts/*", proxyService(paymentTarget))
+	app.Post("/v1/elspace/freelancer/payouts/request", proxyService(paymentTarget))
+	app.Post("/v1/elcoders/bank-accounts", proxyService(paymentTarget))
+	app.Post("/v1/elspace/bank-accounts", proxyService(paymentTarget))
+	app.Get("/v1/elcoders/admin/payouts", proxyService(paymentTarget))
+	app.Get("/v1/elspace/admin/payouts", proxyService(paymentTarget))
+	app.All("/v1/elcoders/admin/payouts/*", proxyService(paymentTarget))
+	app.All("/v1/elspace/admin/payouts/*", proxyService(paymentTarget))
 	app.All("/v1/elspace/*", proxyService("http://localhost:10010"))
-	app.All("/v1/elcoders/*", proxyService("http://localhost:10011"))
-	app.All("/v1/webhooks/*", proxyService("http://localhost:10002"))
+	app.All("/v1/elcoders/*", proxyService(elcodersTarget))
+	app.All("/v1/webhooks/*", proxyService(paymentTarget))
 	app.All("/v1/ai/*", proxyService("http://localhost:10003"))
 	app.All("/v1/automation/*", proxyService("http://localhost:10004"))
 	app.All("/v1/messages/*", proxyService("http://localhost:10005"))

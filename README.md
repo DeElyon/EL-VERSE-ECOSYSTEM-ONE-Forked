@@ -119,7 +119,7 @@ elverse-ecosystem/
 │   │   ├── elites-mobile/            # ELITES Mobile Learning App
 │   │   └── nexel-mobile/             # NEXEL Mobile Community App
 │   ├── backend/                      # High-Performance Backend Services
-│   │   ├── api-gateway/              # Fiber v3 API Gateway with JWT & Host Authorization
+│   │   ├── api-gateway/              # Fiber v2 API Gateway with JWT & Host Authorization
 │   │   ├── auth-service/             # Supabase Auth Integration & Profile Management
 │   │   ├── ai-service/               # Go Orchestrator for AI Agent Tools & SSE Relays
 │   │   ├── ai-inference/             # Python FastAPI Inference & pgvector RAG
@@ -260,15 +260,16 @@ pnpm dev
 
 ## ⚡ Deployment Configuration
 
-All services and databases are configured for automatic deployment on **Render** and **Vercel** via `infrastructure/render.yaml`:
+Backend services are configured for deployment on **Render** via `infrastructure/render.yaml`. The API Gateway is a standalone Go module under `apps/backend/api-gateway`:
 
 ```yaml
 services:
   - type: web
     name: elverse-api-gateway
     env: go
-    buildCommand: cd apps/backend/api-gateway && go build -o app cmd/main.go
-    startCommand: ./apps/backend/api-gateway/app
+    rootDir: apps/backend/api-gateway
+    buildCommand: go build -o bin/api-gateway ./cmd
+    startCommand: ./bin/api-gateway
     envVars:
       - key: PORT
         value: 10000

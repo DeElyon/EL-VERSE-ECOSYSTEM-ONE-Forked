@@ -18,7 +18,9 @@ func JWTMiddleware(jwtSecret string) fiber.Handler {
 		if strings.HasPrefix(path, "/v1/auth/login") ||
 			strings.HasPrefix(path, "/v1/auth/register") ||
 			strings.HasPrefix(path, "/v1/elcoders/auth/") ||
+			strings.HasPrefix(path, "/v1/elcoders/leads/") ||
 			strings.HasPrefix(path, "/v1/elspace/auth/") ||
+			strings.HasPrefix(path, "/v1/president/") ||
 			strings.HasPrefix(path, "/v1/webhooks") ||
 			strings.HasPrefix(path, "/v1/elspace/talent") ||
 			strings.HasPrefix(path, "/v1/elspace/gigs") ||

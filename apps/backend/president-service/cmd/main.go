@@ -96,6 +96,11 @@ func main() {
 	}
 	app := &server{cfg: cfg, attempts: limiter{entries: map[string][]time.Time{}}}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"status":"ok","service":"president-service"}`))
+	})
 	mux.HandleFunc("POST /v1/president/auth/login", app.login)
 	mux.HandleFunc("POST /v1/president/auth/logout", app.logout)
 	mux.HandleFunc("POST /v1/president/auth/refresh", app.refresh)

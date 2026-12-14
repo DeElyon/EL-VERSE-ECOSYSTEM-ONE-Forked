@@ -1,4 +1,4 @@
-module github.com/elverse/api-gateway
+module github.com/el-verse-ecosystem/el-verse-ecosystem-one/apps/backend/api-gateway
 
 go 1.23
 

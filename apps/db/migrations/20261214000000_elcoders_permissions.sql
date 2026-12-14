@@ -131,6 +131,60 @@ CREATE TABLE IF NOT EXISTS public.elcoders_leads (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- This migration can be applied independently of the President foundation
+-- migration. Ensure its metadata-only event sink and trigger function exist
+-- before attaching ELCODERS triggers below.
+CREATE TABLE IF NOT EXISTS public.president_event_stream (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  arm text NOT NULL,
+  table_name text NOT NULL,
+  action text NOT NULL CHECK(action IN ('insert','update','delete')),
+  entity_id uuid,
+  actor_id uuid,
+  payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_president_events_created ON public.president_event_stream(created_at DESC,id DESC);
+CREATE INDEX IF NOT EXISTS idx_president_events_arm_created ON public.president_event_stream(arm,created_at DESC,id DESC);
+ALTER TABLE public.president_event_stream ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.president_event_stream FROM anon,authenticated;
+GRANT SELECT,INSERT ON public.president_event_stream TO service_role;
+GRANT USAGE,SELECT ON SEQUENCE public.president_event_stream_id_seq TO service_role;
+
+CREATE OR REPLACE FUNCTION public.broadcast_to_president()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_row jsonb;
+  v_entity_id uuid;
+  v_arm text;
+  v_action text := lower(TG_OP);
+  v_payload jsonb;
+BEGIN
+  v_row := CASE WHEN TG_OP='DELETE' THEN to_jsonb(OLD) ELSE to_jsonb(NEW) END;
+  BEGIN v_entity_id := NULLIF(v_row->>'id','')::uuid; EXCEPTION WHEN OTHERS THEN v_entity_id := NULL; END;
+  v_arm := CASE
+    WHEN left(TG_TABLE_NAME,7)='elites_' THEN 'elites'
+    WHEN left(TG_TABLE_NAME,9)='elcoders_' THEN 'elcoders'
+    WHEN left(TG_TABLE_NAME,8)='elspace_' THEN 'elspace'
+    WHEN left(TG_TABLE_NAME,9)='elaccess_' THEN 'elaccess'
+    WHEN left(TG_TABLE_NAME,6)='nexel_' THEN 'nexel'
+    ELSE COALESCE(NULLIF(v_row->>'arm',''),'global')
+  END;
+  v_payload := jsonb_build_object('redacted',true,'table',TG_TABLE_NAME);
+  INSERT INTO public.president_event_stream(arm,table_name,action,entity_id,actor_id,payload)
+  VALUES(v_arm,TG_TABLE_NAME,v_action,v_entity_id,auth.uid(),v_payload);
+  PERFORM realtime.send(
+    jsonb_build_object('arm',v_arm,'table',TG_TABLE_NAME,'action',v_action,'entity_id',v_entity_id,'payload',v_payload),
+    'mutation','president:events',true
+  );
+  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.broadcast_to_president() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.broadcast_to_president() TO service_role;
+
 CREATE INDEX IF NOT EXISTS idx_elcoders_leads_pipeline ON public.elcoders_leads(status,created_at DESC);
 ALTER TABLE public.elcoders_leads ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.elcoders_leads FROM anon,authenticated;
@@ -158,6 +212,9 @@ CREATE INDEX IF NOT EXISTS idx_president_action_requests_pending ON public.presi
 ALTER TABLE public.president_action_requests ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.president_action_requests FROM anon,authenticated;
 GRANT SELECT,INSERT,UPDATE ON public.president_action_requests TO service_role;
+DROP TRIGGER IF EXISTS trg_president_elcoders_action_requests ON public.president_action_requests;
+CREATE TRIGGER trg_president_elcoders_action_requests AFTER INSERT OR UPDATE OR DELETE ON public.president_action_requests
+FOR EACH ROW EXECUTE FUNCTION public.broadcast_to_president();
 
 CREATE OR REPLACE FUNCTION public.request_elcoders_lead_status(
   p_actor uuid,p_lead uuid,p_status text,p_reason text

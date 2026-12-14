@@ -2,8 +2,10 @@ services:
   - type: web
     name: elverse-api-gateway
     env: go
-    buildCommand: go build -o bin/api-gateway ./apps/backend/api-gateway/cmd
+    rootDir: apps/backend/api-gateway
+    buildCommand: go build -o bin/api-gateway ./cmd
     startCommand: ./bin/api-gateway
+    healthCheckPath: /health
     envVars:
       - key: PORT
         value: 10000
@@ -26,11 +28,106 @@ services:
         value: https://kipafxeitjrlqtdhzhse.supabase.co
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      - key: AUTH_SERVICE_URL
+        value: http://elverse-auth-service:10000
+      - key: PAYMENT_SERVICE_URL
+        value: http://elverse-payment-service:10000
+      - key: ELCODERS_SERVICE_URL
+        value: http://elverse-elcoders-service:10000
+      - key: PRESIDENT_SERVICE_URL
+        value: http://elverse-president-service:10000
+      - key: ALLOWED_ORIGINS
+        value: https://elcoders.elverse.com,https://portal.elcoders.elverse.com,https://dev.elcoders.elverse.com,https://elspace.elverse.com,https://president.elverse.com
+
+  - type: web
+    name: elverse-auth-service
+    env: go
+    rootDir: apps/backend/auth-service
+    buildCommand: go build -o bin/auth-service ./cmd
+    startCommand: ./bin/auth-service
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: SUPABASE_URL
+        value: https://kipafxeitjrlqtdhzhse.supabase.co
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: ELCODERS_CLIENT_DASHBOARD_URL
+        value: https://portal.elcoders.elverse.com
+      - key: ELCODERS_DEVELOPER_DASHBOARD_URL
+        value: https://dev.elcoders.elverse.com
+      - key: ELCODERS_COOKIE_DOMAIN
+        value: .elverse.com
+
+  - type: web
+    name: elverse-elcoders-service
+    env: go
+    rootDir: apps/backend/elcoders-service
+    buildCommand: go build -o bin/elcoders-service ./cmd
+    startCommand: ./bin/elcoders-service
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: SUPABASE_URL
+        value: https://kipafxeitjrlqtdhzhse.supabase.co
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+
+  - type: web
+    name: elverse-payment-service
+    env: go
+    rootDir: apps/backend/payment-service
+    buildCommand: go build -o bin/payment-service ./cmd
+    startCommand: ./bin/payment-service
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: SUPABASE_URL
+        value: https://kipafxeitjrlqtdhzhse.supabase.co
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
+      - key: PAYSTACK_CALLBACK_URL
+        value: https://api.elcoders.elverse.com/v1/payments/callback
+
+  - type: web
+    name: elverse-president-service
+    env: go
+    rootDir: apps/backend/president-service
+    buildCommand: go build -o bin/president-service ./cmd
+    startCommand: ./bin/president-service
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: ENVIRONMENT
+        value: production
+      - key: SUPABASE_URL
+        value: https://kipafxeitjrlqtdhzhse.supabase.co
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: PRESIDENT_TOTP_ENCRYPTION_KEY
+        sync: false
+      - key: PRESIDENT_ALLOWED_ORIGINS
+        value: https://president.elverse.com
 
   - type: web
     name: elverse-messaging-service
     env: go
-    buildCommand: go build -o bin/messaging-service ./apps/backend/messaging-service/cmd
+    rootDir: apps/backend/messaging-service
+    buildCommand: go build -o bin/messaging-service ./cmd
     startCommand: ./bin/messaging-service
     envVars:
       - key: PORT
@@ -62,13 +159,12 @@ services:
       - key: AI_INTERNAL_KEY
         generateValue: true
 
-databases:
-  - name: elverse-db
-    plan: starter
-    postgresMajorVersion: 15
-
-services:
   - type: redis
     name: elverse-valkey
     plan: starter
     ipAllowList: []
+
+databases:
+  - name: elverse-db
+    plan: starter
+    postgresMajorVersion: 15

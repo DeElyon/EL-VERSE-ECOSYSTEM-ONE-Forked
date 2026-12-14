@@ -49,6 +49,11 @@ func main() {
 		log.Fatal("SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are required")
 	}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"status":"ok","service":"auth-service"}`))
+	})
 	for _, arm := range []string{"elcoders", "elspace", "elites", "elaccess"} {
 		mux.HandleFunc("POST /v1/"+arm+"/auth/register", func(w http.ResponseWriter, r *http.Request) { register(w, r, cfg, arm) })
 		mux.HandleFunc("POST /v1/"+arm+"/auth/login", func(w http.ResponseWriter, r *http.Request) { login(w, r, cfg, arm) })
