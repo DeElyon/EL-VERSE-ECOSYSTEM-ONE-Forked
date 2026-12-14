@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/el-verse-ecosystem/el-verse-ecosystem-one/apps/backend/api-gateway/internal/config"
-	"github.com/el-verse-ecosystem/el-verse-ecosystem-one/apps/backend/api-gateway/internal/middleware"
+	"github.com/EL-VERSE-ECOSYSTEM/EL-VERSE-ECOSYSTEM-ONE/apps/backend/api-gateway/internal/config"
+	"github.com/EL-VERSE-ECOSYSTEM/EL-VERSE-ECOSYSTEM-ONE/apps/backend/api-gateway/internal/middleware"
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/cors"
 	"github.com/gofiber/fiber/v2/middleware/limiter"

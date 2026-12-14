@@ -1,4 +1,4 @@
-module github.com/elverse/notification-service
+module github.com/EL-VERSE-ECOSYSTEM/EL-VERSE-ECOSYSTEM-ONE/apps/backend/notification-service
 
 go 1.23
 

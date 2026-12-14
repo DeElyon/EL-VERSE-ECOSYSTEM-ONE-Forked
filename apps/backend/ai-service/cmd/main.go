@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/elverse/ai-service/internal/inference"
+	"github.com/EL-VERSE-ECOSYSTEM/EL-VERSE-ECOSYSTEM-ONE/apps/backend/ai-service/internal/inference"
 )
 
 type ChatRequest struct {

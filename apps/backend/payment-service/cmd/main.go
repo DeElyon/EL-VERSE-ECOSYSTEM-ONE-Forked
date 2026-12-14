@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/elverse/payment-service/internal/provider"
+	"github.com/EL-VERSE-ECOSYSTEM/EL-VERSE-ECOSYSTEM-ONE/apps/backend/payment-service/internal/provider"
 )
 
 type config struct {

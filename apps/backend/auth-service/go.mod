@@ -1,4 +1,4 @@
-module github.com/elverse/auth-service
+module github.com/EL-VERSE-ECOSYSTEM/EL-VERSE-ECOSYSTEM-ONE/apps/backend/auth-service
 
 go 1.23
 

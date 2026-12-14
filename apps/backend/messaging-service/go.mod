@@ -1,4 +1,4 @@
-module github.com/elverse/messaging-service
+module github.com/EL-VERSE-ECOSYSTEM/EL-VERSE-ECOSYSTEM-ONE/apps/backend/messaging-service
 
 go 1.23
 

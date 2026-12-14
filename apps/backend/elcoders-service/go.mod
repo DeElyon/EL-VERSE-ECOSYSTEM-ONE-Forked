@@ -1,3 +1,3 @@
-module github.com/elverse/elcoders-service
+module github.com/EL-VERSE-ECOSYSTEM/EL-VERSE-ECOSYSTEM-ONE/apps/backend/elcoders-service
 
 go 1.23
