@@ -1,0 +1,5 @@
+{
+  "installCommand": "cd ../../.. && pnpm install --frozen-lockfile",
+  "buildCommand": "cd ../../.. && pnpm --filter @elverse/business-dashboard build",
+  "framework": "nextjs"
+}

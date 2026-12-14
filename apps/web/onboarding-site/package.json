@@ -9,13 +9,13 @@
     "lint": "next lint"
   },
   "dependencies": {
-    "next": "^15.1.0",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "@elverse/shared-ui": "workspace:*",
-    "@elverse/shared-types": "workspace:*",
+    "@elverse/pwa": "workspace:*",
     "@elverse/shared-api": "workspace:*",
     "@elverse/shared-supabase": "workspace:*",
-    "@elverse/pwa": "workspace:*"
+    "@elverse/shared-types": "workspace:*",
+    "@elverse/shared-ui": "workspace:*",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }

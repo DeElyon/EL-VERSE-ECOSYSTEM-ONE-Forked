@@ -11,8 +11,8 @@
     "./admin": "./src/admin.ts"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.48.1",
-    "@supabase/ssr": "^0.5.2",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
     "server-only": "^0.0.1"
   }
 }
