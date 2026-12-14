@@ -26,7 +26,7 @@ func main() {
 	app.Use(requestid.New())
 	app.Use(cors.New(cors.Config{
 		AllowOrigins:     cfg.AllowedOrigins,
-		AllowHeaders:     "Origin, Content-Type, Accept, Authorization",
+		AllowHeaders:     "Origin, Content-Type, Accept, Authorization, Last-Event-ID",
 		AllowCredentials: true,
 	}))
 	app.Use(limiter.New(limiter.Config{

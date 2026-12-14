@@ -21,7 +21,7 @@ func LoadConfig() *Config {
 	}
 	allowedOrigins := os.Getenv("ALLOWED_ORIGINS")
 	if allowedOrigins == "" {
-		allowedOrigins = "https://elcoders.elverse.com,https://elspace.elverse.com"
+		allowedOrigins = "https://elcoders.elverse.com,https://portal.elcoders.elverse.com,https://dev.elcoders.elverse.com,https://elspace.elverse.com"
 	}
 	return &Config{
 		Port:           port,

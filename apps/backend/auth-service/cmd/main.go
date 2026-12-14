@@ -253,13 +253,20 @@ func login(w http.ResponseWriter, r *http.Request, c config, arm string) {
 	if active == nil {
 		for _, role := range roles {
 			if role.Status == "suspended" {
-				respond(w, 403, map[string]string{"redirect": "/suspended"})
+				redirect := "/suspended"
+				if arm == "elcoders" {
+					redirect = "https://elcoders.elverse.com/suspended"
+				}
+				respond(w, 403, map[string]string{"redirect": redirect})
 				return
 			}
 		}
 		for _, role := range roles {
 			if role.Status == "pending" {
 				pending := "/pending-approval"
+				if arm == "elcoders" {
+					pending = "https://elcoders.elverse.com/pending-approval"
+				}
 				if arm == "elaccess" {
 					pending = "/pending-verification"
 					setArmCookies(w, r, arm, auth.AccessToken, auth.RefreshToken)
@@ -289,7 +296,17 @@ func login(w http.ResponseWriter, r *http.Request, c config, arm string) {
 	case "company":
 		redirect = "/company"
 	case "developer_senior", "developer_junior":
-		redirect = "/developer"
+		redirect = os.Getenv("ELCODERS_DEVELOPER_DASHBOARD_URL")
+		if redirect == "" {
+			redirect = "https://dev.elcoders.elverse.com"
+		}
+	case "client":
+		if arm == "elcoders" {
+			redirect = os.Getenv("ELCODERS_CLIENT_DASHBOARD_URL")
+			if redirect == "" {
+				redirect = "https://portal.elcoders.elverse.com"
+			}
+		}
 	}
 	respond(w, 200, map[string]string{"redirect": redirect})
 }

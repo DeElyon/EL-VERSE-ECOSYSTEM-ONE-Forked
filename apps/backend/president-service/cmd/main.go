@@ -109,6 +109,12 @@ func main() {
 	mux.HandleFunc("GET /v1/president/promotions", app.promotionRequests)
 	mux.HandleFunc("POST /v1/president/promotions/{id}/approve", app.reviewPromotion("approve"))
 	mux.HandleFunc("POST /v1/president/promotions/{id}/reject", app.reviewPromotion("reject"))
+	mux.HandleFunc("GET /v1/president/elcoders/developer-applications", app.elcodersDeveloperApplications)
+	mux.HandleFunc("POST /v1/president/elcoders/developer-applications/{user}/approve", app.reviewElcodersDeveloper("approve"))
+	mux.HandleFunc("POST /v1/president/elcoders/developer-applications/{user}/reject", app.reviewElcodersDeveloper("reject"))
+	mux.HandleFunc("GET /v1/president/elcoders/action-requests", app.elcodersActionRequests)
+	mux.HandleFunc("POST /v1/president/elcoders/action-requests/{id}/approve", app.reviewElcodersActionRequest("approve"))
+	mux.HandleFunc("POST /v1/president/elcoders/action-requests/{id}/reject", app.reviewElcodersActionRequest("reject"))
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -339,7 +345,120 @@ func (s *server) overview(w http.ResponseWriter, r *http.Request) {
 	totalAgents := s.countRows(r.Context(), "ai_agent_config", "select=id")
 	moderation := s.countRows(r.Context(), "nexel_moderation_queue", "select=id&status=eq.pending")
 	revenue := s.revenueToday(r.Context(), today)
-	writeJSON(w, http.StatusOK, map[string]any{"total_users": users, "active_alerts": alerts, "agents_active": agents, "agents_total": totalAgents, "moderation_pending": moderation, "revenue_today": revenue})
+	elcodersProjects := s.countRows(r.Context(), "elcoders_projects", "select=id")
+	elcodersActiveProjects := s.countRows(r.Context(), "elcoders_projects", "select=id&status=eq.in_progress")
+	elcodersDevelopersPending := s.countRows(r.Context(), "user_roles", "select=id&arm=eq.elcoders&status=eq.pending&role=in.(developer_senior,developer_junior)")
+	writeJSON(w, http.StatusOK, map[string]any{"total_users": users, "active_alerts": alerts, "agents_active": agents, "agents_total": totalAgents, "moderation_pending": moderation, "revenue_today": revenue, "elcoders_projects": elcodersProjects, "elcoders_active_projects": elcodersActiveProjects, "elcoders_developers_pending": elcodersDevelopersPending})
+}
+
+func (s *server) elcodersDeveloperApplications(w http.ResponseWriter, r *http.Request) {
+	if _, role, err := s.requirePresident(r.Context(), r, w); err != nil || role != "president" {
+		http.Error(w, "President authentication required.", http.StatusForbidden)
+		return
+	}
+	rows, err := s.getRows(r.Context(), "user_roles", "select=id,user_id,role,status,granted_at&arm=eq.elcoders&status=eq.pending&role=in.(developer_senior,developer_junior)&order=granted_at.asc&limit=200")
+	if err != nil {
+		http.Error(w, "ELCODERS developer applications are unavailable.", http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, http.StatusOK, rows)
+}
+
+func (s *server) reviewElcodersDeveloper(decision string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.sameOrigin(w, r) {
+			return
+		}
+		actorID, role, err := s.requirePresident(r.Context(), r, w)
+		if err != nil || role != "president" {
+			http.Error(w, "Only the President may review ELCODERS developer applications.", http.StatusForbidden)
+			return
+		}
+		userID := r.PathValue("user")
+		if !validUUID(userID) {
+			http.Error(w, "Invalid applicant.", http.StatusBadRequest)
+			return
+		}
+		if !s.attempts.allow("elcoders-application:" + clientIP(r)) {
+			http.Error(w, "Too many attempts. Try again later.", http.StatusTooManyRequests)
+			return
+		}
+		var in promotionReviewRequest
+		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+		if json.NewDecoder(r.Body).Decode(&in) != nil || !strings.Contains(in.Email, "@") || len(in.Password) < 8 || !validTOTPInput(in.TOTP) || len(strings.TrimSpace(in.Reason)) < 5 || len(in.Reason) > 1000 {
+			http.Error(w, "Re-enter password, current authenticator code, and a review reason.", http.StatusBadRequest)
+			return
+		}
+		session, err := s.passwordGrant(r.Context(), in.Email, in.Password)
+		acc, accountErr := s.presidentAccount(r.Context(), actorID)
+		secret, secretErr := s.decryptTOTP(acc.TOTPSecretCiphertext)
+		if err != nil || session.User.ID != actorID || accountErr != nil || secretErr != nil || !verifyTOTP(secret, in.TOTP, time.Now()) {
+			http.Error(w, "Reauthentication failed.", http.StatusUnauthorized)
+			return
+		}
+		body, _ := json.Marshal(map[string]any{"p_actor": actorID, "p_user": userID, "p_decision": decision, "p_reason": strings.TrimSpace(in.Reason)})
+		var result any
+		if err := s.supabase(r.Context(), http.MethodPost, "/rest/v1/rpc/president_review_elcoders_application", s.cfg.serviceKey, "", body, &result); err != nil {
+			http.Error(w, "Developer application review could not be completed.", http.StatusConflict)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": decision, "user_id": userID})
+	}
+}
+
+func (s *server) elcodersActionRequests(w http.ResponseWriter, r *http.Request) {
+	if _, role, err := s.requirePresident(r.Context(), r, w); err != nil || role != "president" {
+		http.Error(w, "President authentication required.", http.StatusForbidden)
+		return
+	}
+	rows, err := s.getRows(r.Context(), "president_action_requests", "select=id,requested_by,action,entity_type,entity_id,payload,reason,status,requested_at&arm=eq.elcoders&status=eq.pending&order=requested_at.asc&limit=200")
+	if err != nil {
+		http.Error(w, "ELCODERS action requests are unavailable.", http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, http.StatusOK, rows)
+}
+
+func (s *server) reviewElcodersActionRequest(decision string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.sameOrigin(w, r) {
+			return
+		}
+		actorID, role, err := s.requirePresident(r.Context(), r, w)
+		if err != nil || role != "president" {
+			http.Error(w, "Only the President may review ELCODERS action requests.", http.StatusForbidden)
+			return
+		}
+		requestID := r.PathValue("id")
+		if !validUUID(requestID) {
+			http.Error(w, "Invalid action request.", http.StatusBadRequest)
+			return
+		}
+		if !s.attempts.allow("elcoders-action-request:" + clientIP(r)) {
+			http.Error(w, "Too many attempts. Try again later.", http.StatusTooManyRequests)
+			return
+		}
+		var in promotionReviewRequest
+		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+		if json.NewDecoder(r.Body).Decode(&in) != nil || !strings.Contains(in.Email, "@") || len(in.Password) < 8 || !validTOTPInput(in.TOTP) || len(strings.TrimSpace(in.Reason)) < 5 || len(in.Reason) > 1000 {
+			http.Error(w, "Re-enter password, current authenticator code, and a review reason.", http.StatusBadRequest)
+			return
+		}
+		session, err := s.passwordGrant(r.Context(), in.Email, in.Password)
+		acc, accountErr := s.presidentAccount(r.Context(), actorID)
+		secret, secretErr := s.decryptTOTP(acc.TOTPSecretCiphertext)
+		if err != nil || session.User.ID != actorID || accountErr != nil || secretErr != nil || !verifyTOTP(secret, in.TOTP, time.Now()) {
+			http.Error(w, "Reauthentication failed.", http.StatusUnauthorized)
+			return
+		}
+		body, _ := json.Marshal(map[string]any{"p_actor": actorID, "p_request": requestID, "p_decision": decision, "p_reason": strings.TrimSpace(in.Reason)})
+		var result any
+		if err := s.supabase(r.Context(), http.MethodPost, "/rest/v1/rpc/president_review_action_request", s.cfg.serviceKey, "", body, &result); err != nil {
+			http.Error(w, "ELCODERS action review could not be completed.", http.StatusConflict)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": decision, "request_id": requestID})
+	}
 }
 
 func (s *server) arms(w http.ResponseWriter, r *http.Request) {
@@ -606,6 +725,24 @@ func validTOTPInput(code string) bool {
 	}
 	for _, c := range code {
 		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func validUUID(value string) bool {
+	if len(value) != 36 {
+		return false
+	}
+	for index, char := range value {
+		if index == 8 || index == 13 || index == 18 || index == 23 {
+			if char != '-' {
+				return false
+			}
+			continue
+		}
+		if !((char >= '0' && char <= '9') || (char >= 'a' && char <= 'f') || (char >= 'A' && char <= 'F')) {
 			return false
 		}
 	}
