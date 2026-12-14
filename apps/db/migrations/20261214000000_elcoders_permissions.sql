@@ -2,6 +2,11 @@
 -- submission. Authenticated reads still pass through RLS; trusted API writes
 -- call these SECURITY DEFINER functions after validating the Supabase session.
 
+-- Clear this policy up front so rerunning this migration after a partial
+-- application cannot fail when the policy is recreated below.
+DROP POLICY IF EXISTS elcoders_projects_read_authorized
+  ON public.elcoders_projects;
+
 CREATE TABLE IF NOT EXISTS public.elcoders_role_permissions (
   role text NOT NULL CHECK (role IN ('md_elcoders','developer_senior','developer_junior','client','support_elcoders')),
   permission text NOT NULL,
@@ -47,22 +52,27 @@ CREATE POLICY elcoders_projects_read_authorized ON public.elcoders_projects FOR 
   public.elcoders_can_access((SELECT auth.uid()),'project.read',id)
 );
 DROP POLICY IF EXISTS elcoders_milestones_read ON public.elcoders_milestones;
+DROP POLICY IF EXISTS elcoders_milestones_read_authorized ON public.elcoders_milestones;
 CREATE POLICY elcoders_milestones_read_authorized ON public.elcoders_milestones FOR SELECT TO authenticated USING (
   public.elcoders_can_access((SELECT auth.uid()),'milestone.read',project_id)
 );
 DROP POLICY IF EXISTS elcoders_deliverables_read ON public.elcoders_deliverables;
+DROP POLICY IF EXISTS elcoders_deliverables_read_authorized ON public.elcoders_deliverables;
 CREATE POLICY elcoders_deliverables_read_authorized ON public.elcoders_deliverables FOR SELECT TO authenticated USING (
   public.elcoders_can_access((SELECT auth.uid()),'deliverable.read',project_id)
 );
 DROP POLICY IF EXISTS elcoders_invoices_read ON public.elcoders_invoices;
+DROP POLICY IF EXISTS elcoders_invoices_read_authorized ON public.elcoders_invoices;
 CREATE POLICY elcoders_invoices_read_authorized ON public.elcoders_invoices FOR SELECT TO authenticated USING (
   public.elcoders_can_access((SELECT auth.uid()),'invoice.read',project_id)
 );
 DROP POLICY IF EXISTS elcoders_time_entries_read ON public.elcoders_time_entries;
+DROP POLICY IF EXISTS elcoders_time_entries_read_authorized ON public.elcoders_time_entries;
 CREATE POLICY elcoders_time_entries_read_authorized ON public.elcoders_time_entries FOR SELECT TO authenticated USING (
   public.elcoders_can_access((SELECT auth.uid()),'time.read',project_id)
 );
 DROP POLICY IF EXISTS elcoders_payouts_read ON public.elcoders_payouts;
+DROP POLICY IF EXISTS elcoders_payouts_read_authorized ON public.elcoders_payouts;
 CREATE POLICY elcoders_payouts_read_authorized ON public.elcoders_payouts FOR SELECT TO authenticated USING (
   (developer_id=(SELECT auth.uid()) AND EXISTS (
     SELECT 1 FROM public.user_roles r JOIN public.elcoders_role_permissions rp ON rp.role=r.role
@@ -71,6 +81,7 @@ CREATE POLICY elcoders_payouts_read_authorized ON public.elcoders_payouts FOR SE
   )) OR public.elcoders_can_access((SELECT auth.uid()),'admin.payouts.read',NULL)
 );
 DROP POLICY IF EXISTS elcoders_wallets_owner_read ON public.elcoders_wallets;
+DROP POLICY IF EXISTS elcoders_wallets_owner_read_authorized ON public.elcoders_wallets;
 CREATE POLICY elcoders_wallets_owner_read_authorized ON public.elcoders_wallets FOR SELECT TO authenticated USING (
   user_id=(SELECT auth.uid()) AND EXISTS (
     SELECT 1 FROM public.user_roles r JOIN public.elcoders_role_permissions rp ON rp.role=r.role
@@ -79,15 +90,18 @@ CREATE POLICY elcoders_wallets_owner_read_authorized ON public.elcoders_wallets 
   )
 );
 DROP POLICY IF EXISTS elcoders_conversations_read ON public.elcoders_conversations;
+DROP POLICY IF EXISTS elcoders_conversations_read_authorized ON public.elcoders_conversations;
 CREATE POLICY elcoders_conversations_read_authorized ON public.elcoders_conversations FOR SELECT TO authenticated USING (
   public.elcoders_can_access((SELECT auth.uid()),'message.read',project_id)
 );
 DROP POLICY IF EXISTS elcoders_messages_read ON public.elcoders_messages;
+DROP POLICY IF EXISTS elcoders_messages_read_authorized ON public.elcoders_messages;
 CREATE POLICY elcoders_messages_read_authorized ON public.elcoders_messages FOR SELECT TO authenticated USING (
   EXISTS (SELECT 1 FROM public.elcoders_conversations c WHERE c.id=elcoders_messages.channel_id
     AND public.elcoders_can_access((SELECT auth.uid()),'message.read',c.project_id))
 );
 DROP POLICY IF EXISTS elcoders_messages_insert ON public.elcoders_messages;
+DROP POLICY IF EXISTS elcoders_messages_insert_authorized ON public.elcoders_messages;
 CREATE POLICY elcoders_messages_insert_authorized ON public.elcoders_messages FOR INSERT TO authenticated WITH CHECK (
   sender_id=(SELECT auth.uid()) AND EXISTS (SELECT 1 FROM public.elcoders_conversations c
     WHERE c.id=elcoders_messages.channel_id
