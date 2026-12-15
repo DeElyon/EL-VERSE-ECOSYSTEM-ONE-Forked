@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 type Application = { id: string; user_id: string; role: string; granted_at: string };
-type ActionRequest = { id: string; requested_by: string; action: string; entity_type: string; entity_id: string; payload: { status?: string }; reason: string; requested_at: string };
+type ActionRequest = { id: string; requested_by: string; action: string; entity_type: string; entity_id: string; payload: { status?: string; title?: string; slug?: string; stack?: string; seniority?: string; employment_type?: string; openings?: number; location?: string }; reason: string; requested_at: string };
 const api = (path: string) => `${process.env.NEXT_PUBLIC_API_URL || ''}${path}`;
 
 export default function ElcodersApprovals() {
@@ -28,6 +28,17 @@ export default function ElcodersApprovals() {
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    const stream = new EventSource(api('/v1/president/events/stream'), { withCredentials: true });
+    const onMutation = (event: Event) => {
+      try {
+        const row = JSON.parse((event as MessageEvent).data) as { arm?: string; table_name?: string };
+        if (row.arm === 'elcoders' && ['president_action_requests','elcoders_job_postings','user_roles'].includes(row.table_name || '')) void refresh();
+      } catch { /* Keep the last confirmed approval list. */ }
+    };
+    stream.addEventListener('mutation', onMutation);
+    return () => stream.close();
+  }, [refresh]);
 
   async function review(applicant: Application, decision: 'approve' | 'reject') {
     setBusy(`${applicant.user_id}:${decision}`); setError('');
@@ -59,7 +70,7 @@ export default function ElcodersApprovals() {
 
   return <section className="ph-panel" style={{ marginBottom: 20 }}>
     <div className="ph-panel-head"><strong>ELCODERS · President control</strong><span className="ph-mono">{applications.length + requests.length} pending</span></div>
-    <p>Developer activation and ELCODERS lead changes require the President’s password, current authenticator code, and a decision reason.</p>
+    <p>Developer activation, lead changes and vacancy publishing require the President’s password, current authenticator code, and a decision reason.</p>
     {error && <p className="ph-error" role="alert">{error}</p>}
     {!applications.length && !requests.length ? <div className="ph-empty">No pending ELCODERS approvals.</div> : <>
       <div className="ph-field"><label htmlFor="elcoders-president-email">President email</label><input id="elcoders-president-email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} /></div>
@@ -74,7 +85,9 @@ export default function ElcodersApprovals() {
         </div>
       </article>)}{requests.map((request) => <article className="ph-event" key={request.id}>
         <span className="ph-chip">{request.action.replaceAll('.', ' ')}</span><code>{request.entity_type} · {request.entity_id}</code>
-        <span>Requested stage: {request.payload.status} · by {request.requested_by}</span><span>{request.reason}</span><span>{new Date(request.requested_at).toLocaleString()}</span>
+        <span>{request.payload.title ? `${request.payload.title} · ${request.payload.seniority || ''} ${request.payload.stack || ''} · ${request.payload.openings || 1} opening(s)` : `Requested stage: ${request.payload.status || '—'}`} · by {request.requested_by}</span>
+        {request.payload.slug&&<span>/{request.payload.slug} · {request.payload.employment_type?.replaceAll('_',' ')} · {request.payload.location||'Remote'}</span>}
+        <span>{request.reason}</span><span>{new Date(request.requested_at).toLocaleString()}</span>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="ph-button" disabled={!!busy || !email || !password || !/^[0-9]{6}$/.test(totp) || reason.trim().length < 5} onClick={() => void reviewRequest(request, 'approve')}>{busy === `${request.id}:approve` ? 'Approving…' : 'Approve'}</button>
           <button className="ph-refresh" disabled={!!busy || !email || !password || !/^[0-9]{6}$/.test(totp) || reason.trim().length < 5} onClick={() => void reviewRequest(request, 'reject')}>{busy === `${request.id}:reject` ? 'Rejecting…' : 'Reject'}</button>

@@ -3,15 +3,17 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
-	"net/mail"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -51,6 +53,16 @@ func main() {
 		respond(w, 200, map[string]string{"status": "ok", "service": "elcoders-service"})
 	})
 	m.HandleFunc("POST /v1/elcoders/careers/parse-resume", s.parseResume)
+	m.HandleFunc("POST /v1/elcoders/careers/upload-resume", s.uploadResume)
+	m.HandleFunc("GET /v1/elcoders/careers/postings", s.listPostings)
+	m.HandleFunc("GET /v1/elcoders/careers/postings/events", s.postingEvents)
+	m.HandleFunc("GET /v1/elcoders/careers/postings/{slug}", s.getPosting)
+	m.HandleFunc("POST /v1/elcoders/careers/apply", s.applyCareer)
+	m.HandleFunc("GET /v1/elcoders/careers/status/{code}", s.applicationStatus)
+	m.HandleFunc("GET /v1/elcoders/careers/status/{code}/events", s.applicationStatusEvents)
+	m.HandleFunc("POST /v1/elcoders/admin/careers/postings", s.requestPostingChange)
+	m.HandleFunc("PATCH /v1/elcoders/admin/careers/postings/{id}", s.requestPostingChange)
+	m.HandleFunc("DELETE /v1/elcoders/admin/careers/postings/{id}", s.requestPostingChange)
 	m.HandleFunc("POST /v1/elcoders/leads/{source}", s.createLead)
 	m.HandleFunc("GET /v1/elcoders/admin/leads", s.adminLeads)
 	m.HandleFunc("PATCH /v1/elcoders/admin/leads/{id}", s.updateLead)
@@ -85,6 +97,233 @@ func main() {
 	log.Fatal(server.ListenAndServe())
 }
 
+type postingInput struct {
+	Title            string   `json:"title"`
+	Slug             string   `json:"slug"`
+	Description      string   `json:"description"`
+	Stack            string   `json:"stack"`
+	Seniority        string   `json:"seniority"`
+	EmploymentType   string   `json:"employment_type"`
+	Location         string   `json:"location"`
+	RemoteOK         bool     `json:"remote_ok"`
+	Openings         int      `json:"openings"`
+	Responsibilities []string `json:"responsibilities"`
+	Requirements     []string `json:"requirements"`
+}
+
+func (s service) listPostings(w http.ResponseWriter, r *http.Request) {
+	var rows []map[string]any
+	if err := s.db(r.Context(), http.MethodGet, "elcoders_job_postings?select=id,title,slug,description,stack,seniority,employment_type,location,remote_ok,openings,responsibilities,requirements,published_at,updated_at&status=eq.open&order=published_at.desc", nil, &rows); err != nil {
+		fail(w, 503, "Career listings are unavailable")
+		return
+	}
+	respond(w, 200, rows)
+}
+func (s service) postingEvents(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		fail(w, 500, "Live vacancy updates are unavailable")
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache, no-transform")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+	last := ""
+	ticker := time.NewTicker(3 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ticker.C:
+			var rows []map[string]any
+			if err := s.db(r.Context(), http.MethodGet, "elcoders_job_postings?select=id,title,slug,description,stack,seniority,employment_type,location,remote_ok,openings,responsibilities,requirements,published_at,updated_at&status=eq.open&order=published_at.desc", nil, &rows); err != nil {
+				_, _ = fmt.Fprint(w, ": vacancy feed temporarily unavailable\n\n")
+				flusher.Flush()
+				continue
+			}
+			payload, _ := json.Marshal(rows)
+			snapshot := string(payload)
+			if snapshot != last {
+				_, _ = fmt.Fprintf(w, "event: postings_changed\ndata: %s\n\n", payload)
+				last = snapshot
+				flusher.Flush()
+			}
+		}
+	}
+}
+func (s service) getPosting(w http.ResponseWriter, r *http.Request) {
+	slug := strings.TrimSpace(r.PathValue("slug"))
+	if slug == "" || len(slug) > 120 {
+		fail(w, 400, "Invalid role")
+		return
+	}
+	var rows []map[string]any
+	if err := s.db(r.Context(), http.MethodGet, "elcoders_job_postings?select=id,title,slug,description,stack,seniority,employment_type,location,remote_ok,openings,responsibilities,requirements,published_at&status=eq.open&slug=eq."+url.QueryEscape(slug)+"&limit=1", nil, &rows); err != nil || len(rows) != 1 {
+		fail(w, 404, "Open role not found")
+		return
+	}
+	respond(w, 200, rows[0])
+}
+func (s service) applyCareer(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		JobPostingID, FullName, Email, PrimaryStack, SeniorityClaimed, ResumeURL, ResumeText string `json:"-"`
+	}
+	var raw map[string]any
+	if !decode(w, r, &raw) {
+		fail(w, 400, "Invalid application")
+		return
+	}
+	for k, v := range raw {
+		if str, ok := v.(string); ok {
+			switch k {
+			case "jobPostingId":
+				in.JobPostingID = str
+			case "fullName":
+				in.FullName = str
+			case "email":
+				in.Email = str
+			case "primaryStack":
+				in.PrimaryStack = str
+			case "seniorityClaimed":
+				in.SeniorityClaimed = str
+			case "resumeUrl":
+				in.ResumeURL = str
+			case "resumeText":
+				in.ResumeText = str
+			}
+		}
+	}
+	if !validUUID(in.JobPostingID) || strings.TrimSpace(in.FullName) == "" || len(in.FullName) > 160 || !validEmail(in.Email) || in.ResumeURL != strings.TrimSuffix(in.ResumeURL, ".pdf")+".pdf" || !validUUID(strings.TrimSuffix(in.ResumeURL, ".pdf")) || len(in.ResumeText) > 200000 {
+		fail(w, 400, "Name, valid email, open role and secure resume URL are required")
+		return
+	}
+	var jobs []map[string]any
+	if err := s.db(r.Context(), http.MethodGet, "elcoders_job_postings?select=id&id=eq."+in.JobPostingID+"&status=eq.open&limit=1", nil, &jobs); err != nil || len(jobs) != 1 {
+		fail(w, 404, "Open role not found")
+		return
+	}
+	buf := make([]byte, 12)
+	if _, err := rand.Read(buf); err != nil {
+		fail(w, 500, "Could not create tracking code")
+		return
+	}
+	code := "ELC-" + strings.ToUpper(hex.EncodeToString(buf))
+	row := map[string]any{"job_posting_id": in.JobPostingID, "full_name": strings.TrimSpace(in.FullName), "email": strings.TrimSpace(in.Email), "primary_stack": strings.TrimSpace(in.PrimaryStack), "seniority_claimed": in.SeniorityClaimed, "resume_url": in.ResumeURL, "resume_text": in.ResumeText, "tracking_code": code}
+	var created []map[string]any
+	if err := s.db(r.Context(), http.MethodPost, "elcoders_job_applications", row, &created); err != nil || len(created) != 1 {
+		fail(w, 503, "Application could not be saved")
+		return
+	}
+	respond(w, 201, map[string]any{"id": created[0]["id"], "trackingCode": code})
+}
+func (s service) applicationStatus(w http.ResponseWriter, r *http.Request) {
+	code := strings.TrimSpace(r.PathValue("code"))
+	if len(code) < 12 || len(code) > 40 {
+		fail(w, 404, "Application not found")
+		return
+	}
+	var rows []map[string]any
+	if err := s.db(r.Context(), http.MethodGet, "elcoders_job_applications?select=tracking_code,stage,created_at,updated_at,elcoders_job_postings(title)&tracking_code=eq."+url.QueryEscape(code)+"&limit=1", nil, &rows); err != nil || len(rows) != 1 {
+		fail(w, 404, "Application not found")
+		return
+	}
+	respond(w, 200, rows[0])
+}
+func (s service) applicationStatusEvents(w http.ResponseWriter, r *http.Request) {
+	code := strings.TrimSpace(r.PathValue("code"))
+	if len(code) < 12 || len(code) > 40 {
+		fail(w, 404, "Application not found")
+		return
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		fail(w, 500, "Live status is unavailable")
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache, no-transform")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+	var last string
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ticker.C:
+			var rows []map[string]any
+			path := "elcoders_job_applications?select=tracking_code,stage,created_at,updated_at,elcoders_job_postings(title)&tracking_code=eq." + url.QueryEscape(code) + "&limit=1"
+			if err := s.db(r.Context(), http.MethodGet, path, nil, &rows); err != nil || len(rows) != 1 {
+				return
+			}
+			cursor, _ := rows[0]["updated_at"].(string)
+			if cursor != "" && cursor != last {
+				payload, _ := json.Marshal(rows[0])
+				_, _ = fmt.Fprintf(w, "event: status_changed\ndata: %s\n\n", payload)
+				last = cursor
+				flusher.Flush()
+			}
+		}
+	}
+}
+func (s service) requestPostingChange(w http.ResponseWriter, r *http.Request) {
+	u, err := s.authorizePermission(r, []string{"admin.settings"}, "md_elcoders")
+	if err != nil {
+		fail(w, 403, "MFA verified EL CODERS MD access required")
+		return
+	}
+	var id string
+	action := strings.ToLower(r.Method)
+	if action == http.MethodPost {
+		id = uuidString()
+		if id == "" {
+			fail(w, 500, "Could not create posting request")
+			return
+		}
+	} else {
+		id = r.PathValue("id")
+		if !validUUID(id) {
+			fail(w, 400, "Invalid posting id")
+			return
+		}
+	}
+	payload := map[string]any{}
+	if action != http.MethodDelete {
+		var in postingInput
+		if !decode(w, r, &in) {
+			fail(w, 400, "Invalid posting")
+			return
+		}
+		in.Slug = strings.ToLower(strings.TrimSpace(in.Slug))
+		in.Title = strings.TrimSpace(in.Title)
+		if in.Title == "" || len(in.Title) > 160 || len(in.Slug) < 3 || len(in.Slug) > 120 || in.Description == "" || in.Stack == "" || in.Openings < 1 || in.Openings > 100 || !contains([]string{"junior", "senior", "lead", "principal"}, in.Seniority) || !contains([]string{"full_time", "contract", "part_time"}, in.EmploymentType) {
+			fail(w, 400, "Complete the title, slug, description, stack, seniority, employment type and openings")
+			return
+		}
+		payload = map[string]any{"title": in.Title, "slug": in.Slug, "description": in.Description, "stack": in.Stack, "seniority": in.Seniority, "employment_type": in.EmploymentType, "location": nullable(in.Location), "remote_ok": in.RemoteOK, "openings": in.Openings, "responsibilities": in.Responsibilities, "requirements": in.Requirements}
+	}
+	args := map[string]any{"p_actor": u.ID, "p_id": id, "p_action": "posting." + strings.ToLower(action), "p_payload": payload, "p_reason": "EL CODERS vacancy change requested by managing director"}
+	var requestID string
+	if err := s.db(r.Context(), http.MethodPost, "rpc/request_elcoders_posting_change", args, &requestID); err != nil {
+		fail(w, 409, "Vacancy change request was rejected")
+		return
+	}
+	respond(w, 202, map[string]string{"request_id": requestID, "status": "pending_president_approval"})
+}
+func uuidString() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return ""
+	}
+	b[6] = (b[6] & 0x0f) | 0x40
+	b[8] = (b[8] & 0x3f) | 0x80
+	h := hex.EncodeToString(b)
+	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+}
+
 // parseResume extracts searchable text and contact candidates without saving
 // the uploaded document. Callers must explicitly submit the application data.
 func (s service) parseResume(w http.ResponseWriter, r *http.Request) {
@@ -116,6 +355,50 @@ func (s service) parseResume(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusOK, parsed)
 }
 
+func (s service) uploadResume(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, (5<<20)+(64<<10))
+	if err := r.ParseMultipartForm(5 << 20); err != nil {
+		fail(w, 400, "Upload a PDF resume up to 5 MB")
+		return
+	}
+	f, header, err := r.FormFile("resume")
+	if err != nil {
+		fail(w, 400, "Resume PDF is required")
+		return
+	}
+	defer f.Close()
+	if header.Size > 5<<20 {
+		fail(w, 413, "Resume must be 5 MB or smaller")
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(f, (5<<20)+1))
+	if err != nil || len(data) > 5<<20 || !strings.HasPrefix(string(data), "%PDF-") {
+		fail(w, 400, "A valid PDF resume is required")
+		return
+	}
+	key := uuidString() + ".pdf"
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, s.url+"/storage/v1/object/elcoders-resumes/"+key, bytes.NewReader(data))
+	if err != nil {
+		fail(w, 500, "Could not upload resume")
+		return
+	}
+	req.Header.Set("apikey", s.service)
+	req.Header.Set("Authorization", "Bearer "+s.service)
+	req.Header.Set("Content-Type", "application/pdf")
+	req.Header.Set("x-upsert", "false")
+	resp, err := s.client.Do(req)
+	if err != nil {
+		fail(w, 503, "Resume storage is unavailable")
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		fail(w, 503, "Resume storage is unavailable")
+		return
+	}
+	respond(w, 201, map[string]string{"resumeUrl": key})
+}
+
 func (s service) createLead(w http.ResponseWriter, r *http.Request) {
 	source := r.PathValue("source")
 	if source != "consultation" && source != "careers" && source != "contact" {
@@ -130,8 +413,7 @@ func (s service) createLead(w http.ResponseWriter, r *http.Request) {
 	in.FullName = strings.TrimSpace(in.FullName)
 	in.Email = strings.TrimSpace(in.Email)
 	in.Description = strings.TrimSpace(in.Description)
-	address, err := mail.ParseAddress(in.Email)
-	if err != nil || address.Address != in.Email || len(in.FullName) == 0 || len(in.FullName) > 160 || len(in.Description) < 10 || len(in.Description) > 10000 {
+	if !validEmail(in.Email) || len(in.FullName) == 0 || len(in.FullName) > 160 || len(in.Description) < 10 || len(in.Description) > 10000 {
 		fail(w, http.StatusBadRequest, "Name, valid email, and a project description of at least 10 characters are required")
 		return
 	}
@@ -767,6 +1049,18 @@ func validUUID(v string) bool {
 		}
 	}
 	return true
+}
+
+var emailPattern = regexp.MustCompile(`^[A-Za-z0-9.!#$%&'*+/=?^_` + "`" + `{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$`)
+
+func validEmail(v string) bool { return len(v) <= 254 && emailPattern.MatchString(v) }
+func contains(values []string, target string) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
 }
 func nullable(v string) any {
 	if strings.TrimSpace(v) == "" {

@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"io"
 	"log"
 	"math"
@@ -30,10 +31,11 @@ import (
 )
 
 type config struct {
-	url, anonKey, serviceKey string
-	encKey                   []byte
-	allowedOrigins           map[string]struct{}
-	client                   *http.Client
+	url, anonKey, serviceKey            string
+	mailAPIKey, mailFrom, publicSiteURL string
+	encKey                              []byte
+	allowedOrigins                      map[string]struct{}
+	client                              *http.Client
 }
 
 type authSession struct {
@@ -153,15 +155,52 @@ func (s *server) elcodersApplications(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) elcodersApplicationDetail(w http.ResponseWriter, r *http.Request) {
-	if _, role, err := s.requirePresident(r.Context(), r, w); err != nil || role != "president" { http.Error(w, "President authentication required.", http.StatusForbidden); return }
+	if _, role, err := s.requirePresident(r.Context(), r, w); err != nil || role != "president" {
+		http.Error(w, "President authentication required.", http.StatusForbidden)
+		return
+	}
 	id := r.PathValue("id")
-	if !validUUID(id) { http.Error(w, "Invalid application id.", http.StatusBadRequest); return }
+	if !validUUID(id) {
+		http.Error(w, "Invalid application id.", http.StatusBadRequest)
+		return
+	}
 	applications, err := s.getRows(r.Context(), "elcoders_job_applications", "select=id,job_posting_id,applicant_id,full_name,email,phone,country,city,primary_stack,secondary_stacks,seniority_claimed,years_experience,github_url,portfolio_url,linkedin_url,resume_url,resume_text,stage,assigned_reviewer_id,assigned_interviewer_id,screening_score,technical_score,culture_fit_score,overall_score,created_at,updated_at&id=eq."+url.QueryEscape(id)+"&limit=1")
-	if err != nil { http.Error(w, "Application details are unavailable.", http.StatusServiceUnavailable); return }
-	if len(applications)!=1 { http.Error(w, "Application not found.", http.StatusNotFound); return }
+	if err != nil {
+		http.Error(w, "Application details are unavailable.", http.StatusServiceUnavailable)
+		return
+	}
+	if len(applications) != 1 {
+		http.Error(w, "Application not found.", http.StatusNotFound)
+		return
+	}
+	if key, ok := applications[0]["resume_url"].(string); ok && key != "" {
+		if signed, signErr := s.signElcodersResume(r.Context(), key); signErr == nil {
+			applications[0]["resume_url"] = signed
+		} else {
+			applications[0]["resume_url"] = ""
+		}
+	}
 	stages, _ := s.getRows(r.Context(), "elcoders_job_application_stages", "select=id,from_stage,to_stage,changed_at,changed_by,notes&application_id=eq."+url.QueryEscape(id)+"&order=changed_at.desc&limit=100")
 	interviews, _ := s.getRows(r.Context(), "elcoders_job_interviews", "select=id,interview_type,scheduled_at,duration_min,meeting_url,interviewer_id,status,notes&application_id=eq."+url.QueryEscape(id)+"&order=scheduled_at.desc&limit=50")
-	writeJSON(w, http.StatusOK, map[string]any{"application":applications[0],"stages":stages,"interviews":interviews})
+	writeJSON(w, http.StatusOK, map[string]any{"application": applications[0], "stages": stages, "interviews": interviews})
+}
+
+func (s *server) signElcodersResume(ctx context.Context, objectKey string) (string, error) {
+	if strings.Contains(objectKey, "..") || strings.Contains(objectKey, "/") || len(objectKey) > 100 {
+		return "", errors.New("invalid resume object key")
+	}
+	body := []byte(`{"expiresIn":3600}`)
+	var result struct {
+		SignedURL string `json:"signedURL"`
+	}
+	err := s.supabase(ctx, http.MethodPost, "/storage/v1/object/sign/elcoders-resumes/"+url.PathEscape(objectKey), s.cfg.serviceKey, "", body, &result)
+	if err != nil || result.SignedURL == "" {
+		return "", errors.New("resume link unavailable")
+	}
+	if strings.HasPrefix(result.SignedURL, "http://") || strings.HasPrefix(result.SignedURL, "https://") {
+		return result.SignedURL, nil
+	}
+	return s.cfg.url + "/storage/v1" + result.SignedURL, nil
 }
 
 func (s *server) moveElcodersApplication(w http.ResponseWriter, r *http.Request) {
@@ -222,7 +261,7 @@ func (s *server) scheduleElcodersInterview(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "Provide a valid interview type, future time, and duration from 15 to 240 minutes.", http.StatusBadRequest)
 		return
 	}
-	rows, lookupErr := s.getRows(r.Context(), "elcoders_job_applications", "select=id&id=eq."+url.QueryEscape(id)+"&limit=1")
+	rows, lookupErr := s.getRows(r.Context(), "elcoders_job_applications", "select=id,email,full_name,tracking_code,job_posting_id&id=eq."+url.QueryEscape(id)+"&limit=1")
 	if lookupErr != nil {
 		http.Error(w, "Could not verify application.", http.StatusServiceUnavailable)
 		return
@@ -236,7 +275,41 @@ func (s *server) scheduleElcodersInterview(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "Interview could not be scheduled.", http.StatusConflict)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]string{"status": "scheduled", "application_id": id})
+	roleTitle := "EL CODERS"
+	if posting, postErr := s.getRows(r.Context(), "elcoders_job_postings", "select=title&id=eq."+url.QueryEscape(fmt.Sprint(rows[0]["job_posting_id"]))+"&limit=1"); postErr == nil && len(posting) == 1 {
+		roleTitle = fmt.Sprint(posting[0]["title"])
+	}
+	emailStatus := s.sendInterviewEmail(r.Context(), fmt.Sprint(rows[0]["email"]), fmt.Sprint(rows[0]["full_name"]), roleTitle, in.Type, in.ScheduledAt, in.Duration, strings.TrimSpace(in.MeetingURL), fmt.Sprint(rows[0]["tracking_code"]))
+	writeJSON(w, http.StatusCreated, map[string]string{"status": "scheduled", "application_id": id, "email_status": emailStatus})
+}
+
+func (s *server) sendInterviewEmail(ctx context.Context, to, name, role, interviewType string, scheduled time.Time, duration int, meetingURL, trackingCode string) string {
+	if s.cfg.mailAPIKey == "" || s.cfg.mailFrom == "" {
+		return "not_configured"
+	}
+	trackingURL := s.cfg.publicSiteURL + "/careers/apply/status"
+	data := map[string]any{"Name": name, "Role": role, "Type": strings.ReplaceAll(interviewType, "_", " "), "Time": scheduled.UTC().Format("Monday, 02 January 2006 at 15:04 UTC"), "Duration": duration, "MeetingURL": meetingURL, "TrackingURL": trackingURL, "TrackingCode": trackingCode}
+	mailTemplate := template.Must(template.New("interview").Parse(`<html><body style="background:#04070e;color:#f1f5f9;font:16px Arial;padding:32px"><main style="max-width:600px;margin:auto;background:#070c17;padding:28px"><p style="color:#00d4ff">EL CODERS · Hiring</p><h1>Interview scheduled</h1><p>Hello {{.Name}},</p><p>Your {{.Type}} interview for <strong>{{.Role}}</strong> is scheduled for {{.Time}} ({{.Duration}} minutes).</p>{{if .MeetingURL}}<p><a href="{{.MeetingURL}}">Join the interview</a></p>{{end}}<p>Application tracking code: <strong>{{.TrackingCode}}</strong></p><p><a href="{{.TrackingURL}}">View application status</a></p></main></body></html>`))
+	var rendered strings.Builder
+	if err := mailTemplate.Execute(&rendered, data); err != nil {
+		return "failed"
+	}
+	body := map[string]any{"from": s.cfg.mailFrom, "to": []string{to}, "subject": "Interview scheduled · EL CODERS", "html": rendered.String(), "text": fmt.Sprintf("Hello %s, your %s interview for %s is scheduled for %s (%d minutes). Tracking code: %s", name, interviewType, role, scheduled.UTC().Format(time.RFC1123), duration, trackingCode)}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.resend.com/emails", strings.NewReader(string(mustJSON(body))))
+	if err != nil {
+		return "failed"
+	}
+	request.Header.Set("Authorization", "Bearer "+s.cfg.mailAPIKey)
+	request.Header.Set("Content-Type", "application/json")
+	response, err := s.cfg.client.Do(request)
+	if err != nil {
+		return "failed"
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return "failed"
+	}
+	return "sent"
 }
 
 func mustJSON(v any) []byte { b, _ := json.Marshal(v); return b }
@@ -268,7 +341,7 @@ func loadConfig() (config, error) {
 		}
 		origins["http://localhost:3000"] = struct{}{}
 	}
-	return config{url: url, anonKey: anon, serviceKey: service, encKey: key, allowedOrigins: origins, client: &http.Client{Timeout: 10 * time.Second}}, nil
+	return config{url: url, anonKey: anon, serviceKey: service, encKey: key, allowedOrigins: origins, mailAPIKey: os.Getenv("RESEND_API_KEY"), mailFrom: os.Getenv("ELCODERS_EMAIL_FROM"), publicSiteURL: strings.TrimRight(os.Getenv("ELCODERS_PUBLIC_SITE_URL"), "/"), client: &http.Client{Timeout: 10 * time.Second}}, nil
 }
 
 func (s *server) login(w http.ResponseWriter, r *http.Request) {

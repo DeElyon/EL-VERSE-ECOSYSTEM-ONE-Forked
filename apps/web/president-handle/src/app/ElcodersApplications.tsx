@@ -24,6 +24,7 @@ export default function ElcodersApplications() {
   const [interviewType, setInterviewType] = useState('initial');
   const [scheduledAt, setScheduledAt] = useState('');
   const [meetingURL, setMeetingURL] = useState('');
+  const [emailStatus, setEmailStatus] = useState('');
   const [duration, setDuration] = useState(45);
   const selected = rows.find(row => row.id === selectedId);
 
@@ -94,6 +95,7 @@ export default function ElcodersApplications() {
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error || body.message || 'Interview could not be scheduled.');
+      setEmailStatus(body.email_status === 'sent' ? 'Interview email sent.' : 'Interview saved. Configure RESEND_API_KEY and ELCODERS_EMAIL_FROM to send the applicant email.');
       setScheduledAt(''); setMeetingURL(''); await refresh();
       const updated = await fetch(api(`/v1/president/applications/${selected.id}`), { credentials: 'include', cache: 'no-store' });
       if (updated.ok) setDetail(await updated.json() as Detail);
@@ -124,7 +126,7 @@ export default function ElcodersApplications() {
         <label className="ph-field">Date and time<input type="datetime-local" required value={scheduledAt} onChange={event => setScheduledAt(event.target.value)} /></label>
         <label className="ph-field">Duration (minutes)<input type="number" min={15} max={240} step={15} value={duration} onChange={event => setDuration(Number(event.target.value))} /></label>
         <label className="ph-field">Meeting URL<input type="url" value={meetingURL} onChange={event => setMeetingURL(event.target.value)} placeholder="Optional" /></label>
-      </div><button className="ph-button" disabled={busy}>{busy?'Saving…':'Schedule interview'}</button><p className="ph-note">Scheduling is saved to Supabase. Email delivery requires the configured notification provider.</p></form>
+      </div><button className="ph-button" disabled={busy}>{busy?'Saving…':'Schedule interview'}</button><p className="ph-note">The interview is saved to Supabase. {emailStatus || 'Applicant email is sent through the configured Resend provider.'}</p></form>
       {!!detail?.interviews.length && <section className="ph-history"><h3>Interviews</h3>{detail.interviews.map(interview => <div key={interview.id}><b>{interview.interview_type.replaceAll('_',' ')} · {interview.status}</b><span>{new Date(interview.scheduled_at).toLocaleString()} · {interview.duration_min} min</span>{interview.meeting_url&&<a href={interview.meeting_url} target="_blank" rel="noreferrer">Meeting link</a>}</div>)}</section>}
       {!!detail?.stages.length && <section className="ph-history"><h3>Stage history</h3>{detail.stages.map(item => <div key={item.id}><b>{item.from_stage || 'created'} → {item.to_stage}</b><span>{new Date(item.changed_at).toLocaleString()}</span><p>{item.notes}</p></div>)}</section>}
     </article> : <div className="ph-empty">Select an applicant to review the pipeline record.</div>}</div>
