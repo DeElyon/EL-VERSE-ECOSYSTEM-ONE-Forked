@@ -1,6 +1,7 @@
 import React from 'react';
 import { ThemeToggle } from '@elverse/shared-ui';
 import { PwaClient } from '@elverse/pwa';
+import './globals.css';
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

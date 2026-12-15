@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/EL-VERSE-ECOSYSTEM/EL-VERSE-ECOSYSTEM-ONE/apps/backend/elcoders-service/internal/resume"
 )
 
 type service struct {
@@ -48,6 +50,7 @@ func main() {
 	m.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		respond(w, 200, map[string]string{"status": "ok", "service": "elcoders-service"})
 	})
+	m.HandleFunc("POST /v1/elcoders/careers/parse-resume", s.parseResume)
 	m.HandleFunc("POST /v1/elcoders/leads/{source}", s.createLead)
 	m.HandleFunc("GET /v1/elcoders/admin/leads", s.adminLeads)
 	m.HandleFunc("PATCH /v1/elcoders/admin/leads/{id}", s.updateLead)
@@ -80,6 +83,37 @@ func main() {
 	server := &http.Server{Addr: ":" + port, Handler: m, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second}
 	log.Printf("EL CODERS service listening on :%s", port)
 	log.Fatal(server.ListenAndServe())
+}
+
+// parseResume extracts searchable text and contact candidates without saving
+// the uploaded document. Callers must explicitly submit the application data.
+func (s service) parseResume(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, (5<<20)+(64<<10))
+	if err := r.ParseMultipartForm(5 << 20); err != nil {
+		fail(w, http.StatusBadRequest, "Upload a PDF resume up to 5 MB")
+		return
+	}
+	file, header, err := r.FormFile("resume")
+	if err != nil {
+		fail(w, http.StatusBadRequest, "Resume PDF is required")
+		return
+	}
+	defer file.Close()
+	if header.Size > 5<<20 {
+		fail(w, http.StatusRequestEntityTooLarge, "Resume must be 5 MB or smaller")
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(file, (5<<20)+1))
+	if err != nil || len(data) > 5<<20 {
+		fail(w, http.StatusBadRequest, "Could not read the resume PDF")
+		return
+	}
+	parsed, err := resume.Parse(data)
+	if err != nil {
+		fail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	respond(w, http.StatusOK, parsed)
 }
 
 func (s service) createLead(w http.ResponseWriter, r *http.Request) {

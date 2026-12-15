@@ -110,6 +110,10 @@ func main() {
 	mux.HandleFunc("GET /v1/president/overview", app.overview)
 	mux.HandleFunc("GET /v1/president/events/history", app.eventHistory)
 	mux.HandleFunc("GET /v1/president/events/stream", app.eventStream)
+	mux.HandleFunc("GET /v1/president/applications", app.elcodersApplications)
+	mux.HandleFunc("GET /v1/president/applications/{id}", app.elcodersApplicationDetail)
+	mux.HandleFunc("POST /v1/president/applications/{id}/stage", app.moveElcodersApplication)
+	mux.HandleFunc("POST /v1/president/applications/{id}/interviews", app.scheduleElcodersInterview)
 	mux.HandleFunc("GET /v1/president/arms", app.arms)
 	mux.HandleFunc("GET /v1/president/promotions", app.promotionRequests)
 	mux.HandleFunc("POST /v1/president/promotions/{id}/approve", app.reviewPromotion("approve"))
@@ -132,6 +136,110 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+// elcodersApplications returns a deliberately limited review projection; resume
+// text and contact details are not part of the global President listing.
+func (s *server) elcodersApplications(w http.ResponseWriter, r *http.Request) {
+	if _, role, err := s.requirePresident(r.Context(), r, w); err != nil || role != "president" {
+		http.Error(w, "President authentication required.", http.StatusForbidden)
+		return
+	}
+	rows, err := s.getRows(r.Context(), "elcoders_job_applications", "select=id,job_posting_id,full_name,primary_stack,seniority_claimed,stage,overall_score,assigned_reviewer_id,created_at,updated_at&order=created_at.desc&limit=500")
+	if err != nil {
+		http.Error(w, "EL CODERS recruitment data is unavailable. Apply the recruitment database migration.", http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, http.StatusOK, rows)
+}
+
+func (s *server) elcodersApplicationDetail(w http.ResponseWriter, r *http.Request) {
+	if _, role, err := s.requirePresident(r.Context(), r, w); err != nil || role != "president" { http.Error(w, "President authentication required.", http.StatusForbidden); return }
+	id := r.PathValue("id")
+	if !validUUID(id) { http.Error(w, "Invalid application id.", http.StatusBadRequest); return }
+	applications, err := s.getRows(r.Context(), "elcoders_job_applications", "select=id,job_posting_id,applicant_id,full_name,email,phone,country,city,primary_stack,secondary_stacks,seniority_claimed,years_experience,github_url,portfolio_url,linkedin_url,resume_url,resume_text,stage,assigned_reviewer_id,assigned_interviewer_id,screening_score,technical_score,culture_fit_score,overall_score,created_at,updated_at&id=eq."+url.QueryEscape(id)+"&limit=1")
+	if err != nil { http.Error(w, "Application details are unavailable.", http.StatusServiceUnavailable); return }
+	if len(applications)!=1 { http.Error(w, "Application not found.", http.StatusNotFound); return }
+	stages, _ := s.getRows(r.Context(), "elcoders_job_application_stages", "select=id,from_stage,to_stage,changed_at,changed_by,notes&application_id=eq."+url.QueryEscape(id)+"&order=changed_at.desc&limit=100")
+	interviews, _ := s.getRows(r.Context(), "elcoders_job_interviews", "select=id,interview_type,scheduled_at,duration_min,meeting_url,interviewer_id,status,notes&application_id=eq."+url.QueryEscape(id)+"&order=scheduled_at.desc&limit=50")
+	writeJSON(w, http.StatusOK, map[string]any{"application":applications[0],"stages":stages,"interviews":interviews})
+}
+
+func (s *server) moveElcodersApplication(w http.ResponseWriter, r *http.Request) {
+	if !s.sameOrigin(w, r) {
+		return
+	}
+	actor, role, err := s.requirePresident(r.Context(), r, w)
+	if err != nil || role != "president" {
+		http.Error(w, "President authentication required.", http.StatusForbidden)
+		return
+	}
+	id := r.PathValue("id")
+	if !validUUID(id) {
+		http.Error(w, "Invalid application id.", http.StatusBadRequest)
+		return
+	}
+	var in struct {
+		Stage  string `json:"stage"`
+		Reason string `json:"reason"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+	if json.NewDecoder(r.Body).Decode(&in) != nil || len(strings.TrimSpace(in.Reason)) < 5 || len(in.Reason) > 1000 {
+		http.Error(w, "A stage and decision reason are required.", http.StatusBadRequest)
+		return
+	}
+	body, _ := json.Marshal(map[string]any{"p_actor": actor, "p_application": id, "p_stage": in.Stage, "p_reason": strings.TrimSpace(in.Reason)})
+	var result any
+	if err := s.supabase(r.Context(), http.MethodPost, "/rest/v1/rpc/president_move_elcoders_application", s.cfg.serviceKey, "", body, &result); err != nil {
+		http.Error(w, "Application stage change was rejected.", http.StatusConflict)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "updated", "application_id": id, "stage": in.Stage})
+}
+
+func (s *server) scheduleElcodersInterview(w http.ResponseWriter, r *http.Request) {
+	if !s.sameOrigin(w, r) {
+		return
+	}
+	actor, role, err := s.requirePresident(r.Context(), r, w)
+	if err != nil || role != "president" {
+		http.Error(w, "President authentication required.", http.StatusForbidden)
+		return
+	}
+	id := r.PathValue("id")
+	if !validUUID(id) {
+		http.Error(w, "Invalid application id.", http.StatusBadRequest)
+		return
+	}
+	var in struct {
+		Type        string    `json:"interview_type"`
+		ScheduledAt time.Time `json:"scheduled_at"`
+		Duration    int       `json:"duration_min"`
+		MeetingURL  string    `json:"meeting_url"`
+		Notes       string    `json:"notes"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+	if json.NewDecoder(r.Body).Decode(&in) != nil || (in.Type != "initial" && in.Type != "technical" && in.Type != "final") || in.ScheduledAt.Before(time.Now().Add(-time.Minute)) || in.Duration < 15 || in.Duration > 240 || len(in.Notes) > 2000 {
+		http.Error(w, "Provide a valid interview type, future time, and duration from 15 to 240 minutes.", http.StatusBadRequest)
+		return
+	}
+	rows, lookupErr := s.getRows(r.Context(), "elcoders_job_applications", "select=id&id=eq."+url.QueryEscape(id)+"&limit=1")
+	if lookupErr != nil {
+		http.Error(w, "Could not verify application.", http.StatusServiceUnavailable)
+		return
+	}
+	if len(rows) != 1 {
+		http.Error(w, "Application not found.", http.StatusNotFound)
+		return
+	}
+	err = s.supabase(r.Context(), http.MethodPost, "/rest/v1/elcoders_job_interviews", s.cfg.serviceKey, "", mustJSON(map[string]any{"application_id": id, "interview_type": in.Type, "scheduled_at": in.ScheduledAt.UTC(), "duration_min": in.Duration, "meeting_url": strings.TrimSpace(in.MeetingURL), "interviewer_id": actor, "notes": strings.TrimSpace(in.Notes)}), nil)
+	if err != nil {
+		http.Error(w, "Interview could not be scheduled.", http.StatusConflict)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"status": "scheduled", "application_id": id})
+}
+
+func mustJSON(v any) []byte { b, _ := json.Marshal(v); return b }
 
 type server struct {
 	cfg      config
