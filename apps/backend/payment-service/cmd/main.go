@@ -452,6 +452,11 @@ func webhook(w http.ResponseWriter, r *http.Request, c config) {
 			return
 		}
 	}
+	if p.Status == "success" {
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte("Already processed"))
+		return
+	}
 	if err := fulfill(r.Context(), c, p); err != nil {
 		http.Error(w, "Payment verified; fulfillment will retry", 500)
 		return

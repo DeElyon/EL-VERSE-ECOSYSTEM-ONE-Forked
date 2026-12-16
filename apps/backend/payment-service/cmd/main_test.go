@@ -55,8 +55,8 @@ func TestWebhookVerifiesPaystackAndFulfillsLedgerOnce(t *testing.T) {
 			t.Fatalf("webhook #%d: expected 200, got %d (%s)", i+1, w.Code, w.Body.String())
 		}
 	}
-	if invoiceUpdates != 2 {
-		t.Fatalf("retry should invoke transactional idempotent invoice fulfillment; got %d calls", invoiceUpdates)
+	if invoiceUpdates != 1 {
+		t.Fatalf("retry should not duplicate transactional invoice fulfillment; got %d calls", invoiceUpdates)
 	}
 }
 

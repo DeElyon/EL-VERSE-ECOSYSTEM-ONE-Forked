@@ -123,6 +123,7 @@ func main() {
 	mux.HandleFunc("POST /v1/president/hiring/requests/{id}/reject", app.reviewElcodersActionRequest("reject"))
 	mux.HandleFunc("GET /v1/president/agents", app.agentConfigs)
 	mux.HandleFunc("PATCH /v1/president/agents/{key}", app.updateAgentConfig)
+	mux.HandleFunc("GET /v1/president/agents/activity", app.agentActivity)
 	mux.HandleFunc("GET /v1/president/arms", app.arms)
 	mux.HandleFunc("GET /v1/president/promotions", app.promotionRequests)
 	mux.HandleFunc("POST /v1/president/promotions/{id}/approve", app.reviewPromotion("approve"))
@@ -154,6 +155,19 @@ func (s *server) agentConfigs(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.getRows(r.Context(), "ai_agent_config", "select=agent_key,display_name,arm_scope,model,tools_enabled,tools_disabled,status,daily_token_budget,tokens_used_today,updated_at,updated_by&order=display_name.asc")
 	if err != nil {
 		http.Error(w, "Agent settings are unavailable.", http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, http.StatusOK, rows)
+}
+
+func (s *server) agentActivity(w http.ResponseWriter, r *http.Request) {
+	if _, role, err := s.requirePresident(r.Context(), r, w); err != nil || role != "president" {
+		http.Error(w, "President authentication required.", http.StatusForbidden)
+		return
+	}
+	rows, err := s.getRows(r.Context(), "ai_agent_tool_calls", "select=id,agent_key,user_id,tool_name,status,input_tokens,output_tokens,created_at&order=created_at.desc&limit=100")
+	if err != nil {
+		http.Error(w, "Agent activity is unavailable.", http.StatusServiceUnavailable)
 		return
 	}
 	writeJSON(w, http.StatusOK, rows)

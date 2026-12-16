@@ -8,6 +8,11 @@ export const BRAND_CONFIGS = {
   elspace: { name: 'ELSPACE', primaryColor: '#10B981', logo: '/assets/elspace-logo.jpeg' },
   elaccess: { name: 'EL ACCESS', primaryColor: '#F97316', logo: '/assets/elaccess-logo.jpeg' },
   nexel: { name: 'NEXEL', primaryColor: '#EC4899', logo: '/assets/nexel-logo.jpeg' },
+  crm: { name: 'CRM', primaryColor: '#6366F1', logo: '/assets/elcoders-logo.webp' },
+  business: { name: 'BUSINESS', primaryColor: '#0F172A', logo: '/assets/elcoders-logo.webp' },
+  ai: { name: 'AI AGENTS', primaryColor: '#A855F7', logo: '/assets/elcoders-logo.webp' },
+  automation: { name: 'AUTOMATIONS', primaryColor: '#14B8A6', logo: '/assets/elcoders-logo.webp' },
+  president: { name: 'PRESIDENT', primaryColor: '#F59E0B', logo: '/assets/elcoders-logo.webp' },
 };
 
 export function Button({ children, onClick, variant = 'primary' }: { children: React.ReactNode; onClick?: () => void; variant?: 'primary' | 'secondary' }) {
