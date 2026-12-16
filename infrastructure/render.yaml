@@ -19,6 +19,7 @@ services:
     runtime: docker
     region: frankfurt
     plan: 0.5c-512mb
+    rootDir: .
     dockerfilePath: ./infrastructure/docker/Dockerfile.api-gateway
     dockerContext: .
     healthCheckPath: /health
