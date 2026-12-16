@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 type Project = { id: string; title: string; status: string; budget: number; currency: string; deadline?: string };
 type Invoice = { id: string; project_id: string; amount: number; currency: string; status: string; due_date?: string };
 type Snapshot = { projects: Project[]; invoices: Invoice[] };
-const api = process.env.NEXT_PUBLIC_API_URL || 'https://api.elcoders.elverse.com';
+const api = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:10000';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${api}${path}`, {

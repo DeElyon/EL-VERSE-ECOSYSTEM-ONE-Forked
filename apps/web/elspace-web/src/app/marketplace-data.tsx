@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 
-const api = process.env.NEXT_PUBLIC_API_URL || '';
+const api = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:10000';
 type Row = Record<string, any>;
 async function request(path: string, init?: RequestInit): Promise<any> {
   const res = await fetch(`${api}${path}`, { credentials: 'include', ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) } });

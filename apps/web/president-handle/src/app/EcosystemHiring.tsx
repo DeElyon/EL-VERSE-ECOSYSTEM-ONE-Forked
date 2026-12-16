@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 type Application={id:string;arm:string;job_posting_id:string;full_name:string;primary_stack:string;seniority_claimed:string;stage:string;overall_score:number|null;created_at:string;ecosystem_job_postings?:{title:string;slug:string}};
 const arms=['elaccess','elites','elspace','nexel'];
 const stages=['applied','screening','initial_interview','technical_assessment','final_interview','offer','hired','offer_declined','rejected','withdrawn'];
-const api=(path:string)=>`${process.env.NEXT_PUBLIC_API_URL||''}${path}`;
+const api=(path:string)=>`${process.env.NEXT_PUBLIC_API_URL||'http://localhost:10000'}${path}`;
 
 export default function EcosystemHiring(){
  const [rows,setRows]=useState<Application[]>([]),[arm,setArm]=useState('all'),[stage,setStage]=useState('all'),[query,setQuery]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState('');

@@ -2,7 +2,7 @@
 
 import { FormEvent, useState } from 'react';
 
-const api = process.env.NEXT_PUBLIC_API_URL || 'https://api.elcoders.elverse.com';
+const api = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:10000';
 
 export default function LeadForm({ source }: { source: 'consultation' | 'careers' | 'contact' }) {
   const [error, setError] = useState('');

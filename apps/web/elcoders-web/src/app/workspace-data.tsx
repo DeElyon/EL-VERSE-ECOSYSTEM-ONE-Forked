@@ -1,7 +1,7 @@
 'use client';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 
-const api=process.env.NEXT_PUBLIC_API_URL||'https://api.elcoders.elverse.com';
+const api=process.env.NEXT_PUBLIC_API_URL||'http://localhost:10000';
 type Row=Record<string,any>;
 async function call(path:string,init?:RequestInit){const r=await fetch(`${api}${path}`,{credentials:'include',...init,headers:{'Content-Type':'application/json',...(init?.headers||{})}});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||`Request failed (${r.status})`);return data}
 function amount(v:unknown,currency='NGN'){const n=Number(v);return Number.isFinite(n)?new Intl.NumberFormat(undefined,{style:'currency',currency,maximumFractionDigits:0}).format(n):'—'}

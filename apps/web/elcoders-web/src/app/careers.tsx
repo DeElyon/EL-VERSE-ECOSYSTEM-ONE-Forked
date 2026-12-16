@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 
-const api = process.env.NEXT_PUBLIC_API_URL || '';
+const api = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:10000';
 type Posting = { id:string; title:string; slug:string; description:string; stack:string; seniority:string; employment_type:string; location?:string; remote_ok:boolean; openings:number; responsibilities?:string[]; requirements?:string[] };
 async function request(path:string, init?:RequestInit) { const response=await fetch(`${api}${path}`,{credentials:'include',...init}); const body=await response.json().catch(()=>({})); if(!response.ok) throw new Error(body.error||'The request could not be completed.'); return body; }
 

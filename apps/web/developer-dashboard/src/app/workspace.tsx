@@ -6,7 +6,7 @@ type Project = { id: string; title: string; status: string; deadline?: string; b
 type Entry = { id: string; project_id: string; started_at: string; ended_at?: string; duration_secs?: number; status: string };
 type Dashboard = { projects: Project[]; time_entries: Entry[]; wallet?: { available: number; pending_payout: number; lifetime_earned: number } };
 type Earnings = { wallet: { available: number; pending_payout: number; lifetime_earned: number }[]; payouts: { id: string; amount: number; currency: string; status: string; requested_at: string }[] };
-const api = process.env.NEXT_PUBLIC_API_URL || 'https://api.elcoders.elverse.com';
+const api = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:10000';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${api}${path}`, { ...init, credentials: 'include', headers: { 'Content-Type': 'application/json', ...init?.headers } });

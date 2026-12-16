@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 type Application = { id: string; user_id: string; role: string; granted_at: string };
 type ActionRequest = { id: string; arm?: string; requested_by: string; action: string; entity_type: string; entity_id: string; payload: { status?: string; title?: string; slug?: string; stack?: string; seniority?: string; employment_type?: string; openings?: number; location?: string }; reason: string; requested_at: string };
-const api = (path: string) => `${process.env.NEXT_PUBLIC_API_URL || ''}${path}`;
+const api = (path: string) => `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:10000'}${path}`;
 
 export default function ElcodersApprovals() {
   const [applications, setApplications] = useState<Application[]>([]);

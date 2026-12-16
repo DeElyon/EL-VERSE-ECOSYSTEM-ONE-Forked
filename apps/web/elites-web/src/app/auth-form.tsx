@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
-const base=process.env.NEXT_PUBLIC_API_URL||'';
+const base=process.env.NEXT_PUBLIC_API_URL||'http://localhost:10000';
 
 export function ElitesAuthForm({mode}:{mode:'register'|'login'}){
  const [error,setError]=useState('');const [busy,setBusy]=useState(false);

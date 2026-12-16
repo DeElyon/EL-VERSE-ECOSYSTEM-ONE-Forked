@@ -9,7 +9,7 @@ import AgentControlPanel from './AgentControlPanel';
 type EventRow = { id?: number; arm: string; table_name: string; action: string; entity_id?: string | null; created_at: string };
 type Overview = { total_users?: number; online_now?: number; revenue_today?: number; active_alerts?: number; services_healthy?: number; services_total?: number; agents_active?: number; agents_total?: number; automation_runs_24h?: number; moderation_pending?: number; elcoders_projects?: number; elcoders_active_projects?: number; elcoders_developers_pending?: number };
 const nav = ['Overview','Arms','ELCODERS','Applications','ELCODERS Hiring','Users','Roles','Agents','Automations','Onboarding','CRM','Payments','Security','Audit','Events','Broadcast','Settings'];
-const api = (path: string) => `${process.env.NEXT_PUBLIC_API_URL || ''}${path}`;
+const api = (path: string) => `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:10000'}${path}`;
 
 export default function PresidentHome({ initialActive = 'Overview' }: { initialActive?: string }) {
   const [email,setEmail] = useState(''); const [password,setPassword] = useState(''); const [totp,setTotp] = useState('');

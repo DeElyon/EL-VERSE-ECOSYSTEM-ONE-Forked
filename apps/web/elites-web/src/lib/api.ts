@@ -5,7 +5,7 @@
  * and pages can also mount useRealtimeList() for push updates from Supabase.
  */
 
-export const API_BASE = process.env.NEXT_PUBLIC_API_URL || process.env.API_URL || "";
+export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:10000";
 
 export type Rank = "S" | "A" | "B" | "C" | "D" | "E";
 

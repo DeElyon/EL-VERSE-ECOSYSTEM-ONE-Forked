@@ -9,7 +9,7 @@ type Application = {
 };
 type Detail = { application: Application & { email?: string; phone?: string; country?: string; city?: string; years_experience?: number; github_url?: string; portfolio_url?: string; linkedin_url?: string; resume_url?: string; resume_text?: string; screening_score?: number; technical_score?: number; culture_fit_score?: number }; stages: { id: string; from_stage?: string; to_stage: string; changed_at: string; notes: string }[]; interviews: { id: string; interview_type: string; scheduled_at: string; duration_min: number; meeting_url?: string; status: string }[] };
 const stages = ['applied','screening','initial_interview','technical_assessment','final_interview','offer','hired','offer_declined','rejected','withdrawn'];
-const api = (path: string) => `${process.env.NEXT_PUBLIC_API_URL || ''}${path}`;
+const api = (path: string) => `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:10000'}${path}`;
 
 export default function ElcodersApplications() {
   const [rows, setRows] = useState<Application[]>([]);

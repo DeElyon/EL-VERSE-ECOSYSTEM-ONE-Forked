@@ -2,7 +2,7 @@
 
 Flutter app source foundation for the EL VERSE `nexel` arm. The old Expo manifest has been replaced by `pubspec.yaml`.
 
-Use Flutter stable / Dart 3.9+ and `flutter pub get`. Configure the `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `ELVERSE_API_URL` build defines for the selected flavor before connecting auth and API flows.
+Use Flutter stable / Dart 3.9+ and `flutter pub get`. Configure the `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `ELVERSE_API_URL` build defines for the selected flavor before connecting auth and API flows. `ELVERSE_API_URL` should point to the shared API gateway (`http://localhost:10000` locally, or the deployed public gateway URL); the gateway routes requests to the internal services.
 
 ## Feature-first package layout
 

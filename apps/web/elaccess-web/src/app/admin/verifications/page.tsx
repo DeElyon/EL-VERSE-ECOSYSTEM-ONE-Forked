@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-const api=process.env.NEXT_PUBLIC_API_URL||'';
+const api=process.env.NEXT_PUBLIC_API_URL||'http://localhost:10000';
 type Doc={id:string;user_id:string;document_type:string;file_name:string;verified:boolean;rejection_reason?:string;uploaded_at:string};
 export default function VerificationQueue(){const [docs,setDocs]=useState<Doc[]>([]);const [reasons,setReasons]=useState<Record<string,string>>({});const [error,setError]=useState('');const [busy,setBusy]=useState('');
  const load=useCallback(async()=>{try{const r=await fetch(`${api}/v1/elaccess/admin/documents/pending`,{credentials:'include',cache:'no-store'});const text=await r.text();let d:any=[];try{d=JSON.parse(text)}catch{}if(!r.ok)throw new Error(text||'Could not load the verification queue. Sign in as an EL ACCESS MD.');setDocs(Array.isArray(d)?d:[]);setError('')}catch(e){setError(e instanceof Error?e.message:'Could not load documents.')}},[]);

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 type Agent={agent_key:string;display_name:string;arm_scope:string|null;model:string;tools_enabled:string[];tools_disabled:string[];status:'active'|'paused'|'error';daily_token_budget:number;tokens_used_today:number;updated_at:string};
 type AgentActivity={id:number;agent_key:string;tool_name:string;status:string;input_tokens:number|null;output_tokens:number|null;created_at:string};
-const api=(path:string)=>`${process.env.NEXT_PUBLIC_API_URL||''}${path}`;
+const api=(path:string)=>`${process.env.NEXT_PUBLIC_API_URL||'http://localhost:10000'}${path}`;
 
 export default function AgentControlPanel(){
  const [agents,setAgents]=useState<Agent[]>([]),[drafts,setDrafts]=useState<Record<string,Agent>>({}),[activity,setActivity]=useState<AgentActivity[]>([]),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[totp,setTotp]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState('');

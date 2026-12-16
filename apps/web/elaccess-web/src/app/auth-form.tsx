@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { FormEvent, useState } from 'react';
 
-const base = process.env.NEXT_PUBLIC_API_URL || '';
+const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:10000';
 type Kind = 'intern' | 'company';
 
 export function AccessAuthForm({ mode }: { mode: 'register' | 'login' }) {

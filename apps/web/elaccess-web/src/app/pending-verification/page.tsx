@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { FormEvent, useState } from 'react';
-const api=process.env.NEXT_PUBLIC_API_URL||'';
+const api=process.env.NEXT_PUBLIC_API_URL||'http://localhost:10000';
 
 export default function PendingVerificationPage(){
  const [type,setType]=useState('ssce');const [error,setError]=useState('');const [message,setMessage]=useState('');const [busy,setBusy]=useState(false);
