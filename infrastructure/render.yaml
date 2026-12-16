@@ -1,163 +1,140 @@
-services:
-  - type: web
-    name: elverse-api-gateway
-    env: docker
-    dockerfilePath: ./infrastructure/docker/Dockerfile.api-gateway
-    dockerContext: .
-    healthCheckPath: /health
+envVarGroups:
+  - name: elverse-supabase
     envVars:
-      - key: PORT
-        value: 10000
-      - key: GO_ENV
-        value: production
-      - key: DATABASE_URL
-        sync: false
-      - key: VALKEY_URL
-        fromService:
-          name: elverse-valkey
-          type: redis
-          property: connectionString
-      - key: JWT_SECRET
-        generateValue: true
-      - key: PAYSTACK_SECRET_KEY
-        sync: false
-      - key: PAYSTACK_PUBLIC_KEY
-        sync: false
-      - key: SUPABASE_URL
-        value: https://kipafxeitjrlqtdhzhse.supabase.co
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-      - key: AUTH_SERVICE_URL
-        value: http://elverse-auth-service:10000
-      - key: PAYMENT_SERVICE_URL
-        value: http://elverse-payment-service:10000
-      - key: ELCODERS_SERVICE_URL
-        value: http://elverse-elcoders-service:10000
-      - key: PRESIDENT_SERVICE_URL
-        value: http://elverse-president-service:10000
-      - key: MESSAGING_SERVICE_URL
-        value: http://elverse-messaging-service:10005
-      - key: AI_SERVICE_URL
-        value: http://elverse-ai-inference:10000
-      - key: ALLOWED_ORIGINS
-        value: https://elcoders.elverse.com,https://portal.elcoders.elverse.com,https://dev.elcoders.elverse.com,https://elspace.elverse.com,https://elites.elverse.com,https://elaccess.elverse.com,https://nexel.elverse.com,https://crm.elverse.com,https://business.elverse.com,https://ai.elverse.com,https://automation.elverse.com,https://president.elverse.com
-
-  - type: web
-    name: elverse-auth-service
-    env: go
-    rootDir: apps/backend/auth-service
-    buildCommand: go build -o bin/auth-service ./cmd
-    startCommand: ./bin/auth-service
-    healthCheckPath: /health
-    envVars:
-      - key: PORT
-        value: 10000
       - key: SUPABASE_URL
         value: https://kipafxeitjrlqtdhzhse.supabase.co
       - key: SUPABASE_ANON_KEY
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+
+  - name: elverse-api-origins
+    envVars:
+      - key: ALLOWED_ORIGINS
+        value: https://elcoders.elverse.com,https://portal.elcoders.elverse.com,https://dev.elcoders.elverse.com,https://elspace.elverse.com,https://elites.elverse.com,https://elaccess.elverse.com,https://nexel.elverse.com,https://crm.elverse.com,https://business.elverse.com,https://ai.elverse.com,https://automation.elverse.com,https://president.elverse.com
+
+services:
+  - type: web
+    name: elverse-api-gateway
+    runtime: docker
+    region: frankfurt
+    plan: 0.5c-512mb
+    dockerfilePath: ./infrastructure/docker/Dockerfile.api-gateway
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - fromGroup: elverse-api-origins
+      - key: AUTH_SERVICE_URL
+        value: http://elverse-auth-service:10000
+      - key: PAYMENT_SERVICE_URL
+        value: http://elverse-payment-service:10000
+      - key: AI_SERVICE_URL
+        value: http://elverse-ai-service:10000
+      - key: AUTOMATION_SERVICE_URL
+        value: http://elverse-automation-service:10000
+      - key: MESSAGING_SERVICE_URL
+        value: http://elverse-messaging-service:10000
+      - key: NOTIFICATION_SERVICE_URL
+        value: http://elverse-notification-service:10000
+      - key: COURSE_SERVICE_URL
+        value: http://elverse-course-service:10000
+      - key: JOB_SERVICE_URL
+        value: http://elverse-job-service:10000
+      - key: ANALYTICS_SERVICE_URL
+        value: http://elverse-analytics-service:10000
+      - key: ELSPACE_SERVICE_URL
+        value: http://elverse-elspace-service:10000
+      - key: ELCODERS_SERVICE_URL
+        value: http://elverse-elcoders-service:10000
+      - key: PRESIDENT_SERVICE_URL
+        value: http://elverse-president-service:10000
+      - key: CRM_SERVICE_URL
+        value: http://elverse-crm-service:10000
+      - key: MARKETPLACE_SERVICE_URL
+        value: http://elverse-marketplace-service:10000
+      - key: DISPUTE_SERVICE_URL
+        value: http://elverse-dispute-service:10000
+      - key: CONSULTATION_SERVICE_URL
+        value: http://elverse-consultation-service:10000
+
+  - type: pserv
+    name: elverse-auth-service
+    runtime: go
+    region: frankfurt
+    plan: 0.5c-512mb
+    rootDir: apps/backend/auth-service
+    buildCommand: mkdir -p bin && go build -o bin/auth-service ./cmd
+    startCommand: ./bin/auth-service
+    envVars:
+      - key: PORT
+        value: "10000"
+      - fromGroup: elverse-supabase
       - key: ELCODERS_CLIENT_DASHBOARD_URL
         value: https://portal.elcoders.elverse.com
       - key: ELCODERS_DEVELOPER_DASHBOARD_URL
         value: https://dev.elcoders.elverse.com
       - key: ELCODERS_COOKIE_DOMAIN
         value: .elverse.com
+      - key: ELSPACE_COOKIE_DOMAIN
+        value: .elverse.com
+      - key: ELITES_COOKIE_DOMAIN
+        value: .elverse.com
+      - key: ELACCESS_COOKIE_DOMAIN
+        value: .elverse.com
+      - key: NEXEL_COOKIE_DOMAIN
+        value: .elverse.com
 
-  - type: web
-    name: elverse-elcoders-service
-    env: go
-    rootDir: apps/backend/elcoders-service
-    buildCommand: go build -o bin/elcoders-service ./cmd
-    startCommand: ./bin/elcoders-service
-    healthCheckPath: /health
-    envVars:
-      - key: PORT
-        value: 10000
-      - key: SUPABASE_URL
-        value: https://kipafxeitjrlqtdhzhse.supabase.co
-      - key: SUPABASE_ANON_KEY
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-
-  - type: web
+  - type: pserv
     name: elverse-payment-service
-    env: go
+    runtime: go
+    region: frankfurt
+    plan: 0.5c-512mb
     rootDir: apps/backend/payment-service
-    buildCommand: go build -o bin/payment-service ./cmd
+    buildCommand: mkdir -p bin && go build -o bin/payment-service ./cmd
     startCommand: ./bin/payment-service
-    healthCheckPath: /health
     envVars:
       - key: PORT
-        value: 10000
-      - key: SUPABASE_URL
-        value: https://kipafxeitjrlqtdhzhse.supabase.co
-      - key: SUPABASE_ANON_KEY
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
+        value: "10000"
+      - fromGroup: elverse-supabase
       - key: PAYSTACK_SECRET_KEY
         sync: false
       - key: PAYSTACK_CALLBACK_URL
         value: https://api.elcoders.elverse.com/v1/payments/callback
 
-  - type: web
-    name: elverse-president-service
-    env: go
-    rootDir: apps/backend/president-service
-    buildCommand: go build -o bin/president-service ./cmd
-    startCommand: ./bin/president-service
-    healthCheckPath: /health
-    envVars:
-      - key: PORT
-        value: 10000
-      - key: ENVIRONMENT
-        value: production
-      - key: SUPABASE_URL
-        value: https://kipafxeitjrlqtdhzhse.supabase.co
-      - key: SUPABASE_ANON_KEY
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-      - key: PRESIDENT_TOTP_ENCRYPTION_KEY
-        sync: false
-      - key: PRESIDENT_ALLOWED_ORIGINS
-        value: https://president.elverse.com
-
-  - type: web
-    name: elverse-messaging-service
-    env: go
-    rootDir: apps/backend/messaging-service
-    buildCommand: go build -o bin/messaging-service ./cmd
-    startCommand: ./bin/messaging-service
-    healthCheckPath: /health
-    envVars:
-      - key: PORT
-        value: 10005
-      - key: GO_ENV
-        value: production
-      - key: SUPABASE_URL
-        value: https://kipafxeitjrlqtdhzhse.supabase.co
-      - key: SUPABASE_ANON_KEY
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-
-  - type: web
-    name: elverse-ai-inference
-    env: docker
+  - type: pserv
+    name: elverse-ai-service
+    runtime: go
     region: frankfurt
-    plan: starter
+    plan: 0.5c-512mb
+    rootDir: apps/backend/ai-service
+    buildCommand: mkdir -p bin && go build -o bin/ai-service ./cmd
+    startCommand: ./bin/ai-service
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: AI_INFERENCE_URL
+        value: http://elverse-ai-inference:10000
+      - key: AI_INTERNAL_KEY
+        fromService:
+          type: pserv
+          name: elverse-ai-inference
+          envVarKey: AI_INTERNAL_KEY
+
+  - type: pserv
+    name: elverse-ai-inference
+    runtime: docker
+    region: frankfurt
+    plan: 1c-2g
     dockerfilePath: ./apps/backend/ai-inference/Dockerfile
     dockerContext: ./apps/backend/ai-inference
-    healthCheckPath: /health
     envVars:
-      - key: SUPABASE_URL
-        value: https://kipafxeitjrlqtdhzhse.supabase.co
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
+      - key: PORT
+        value: "10000"
+      - fromGroup: elverse-supabase
       - key: DATABASE_URL
         sync: false
       - key: OPENAI_API_KEY
@@ -169,12 +146,207 @@ services:
       - key: AI_INTERNAL_KEY
         generateValue: true
 
-  - type: redis
-    name: elverse-valkey
-    plan: starter
-    ipAllowList: []
+  - type: pserv
+    name: elverse-automation-service
+    runtime: go
+    region: frankfurt
+    plan: 0.5c-512mb
+    rootDir: apps/backend/automation-service
+    buildCommand: mkdir -p bin && go build -o bin/automation-service ./cmd
+    startCommand: ./bin/automation-service
+    envVars:
+      - key: PORT
+        value: "10000"
 
-databases:
-  - name: elverse-db
-    plan: starter
-    postgresMajorVersion: 15
+  - type: pserv
+    name: elverse-messaging-service
+    runtime: go
+    region: frankfurt
+    plan: 0.5c-512mb
+    rootDir: apps/backend/messaging-service
+    buildCommand: mkdir -p bin && go build -o bin/messaging-service ./cmd
+    startCommand: ./bin/messaging-service
+    envVars:
+      - key: PORT
+        value: "10000"
+      - fromGroup: elverse-supabase
+
+  - type: pserv
+    name: elverse-notification-service
+    runtime: go
+    region: frankfurt
+    plan: 0.5c-512mb
+    rootDir: apps/backend/notification-service
+    buildCommand: mkdir -p bin && go build -o bin/notification-service ./cmd
+    startCommand: ./bin/notification-service
+    envVars:
+      - key: PORT
+        value: "10000"
+      - fromGroup: elverse-supabase
+
+  - type: pserv
+    name: elverse-course-service
+    runtime: go
+    region: frankfurt
+    plan: 0.5c-512mb
+    rootDir: apps/backend/course-service
+    buildCommand: mkdir -p bin && go build -o bin/course-service ./cmd
+    startCommand: ./bin/course-service
+    envVars:
+      - key: PORT
+        value: "10000"
+
+  - type: pserv
+    name: elverse-job-service
+    runtime: go
+    region: frankfurt
+    plan: 0.5c-512mb
+    rootDir: apps/backend/job-service
+    buildCommand: mkdir -p bin && go build -o bin/job-service ./cmd
+    startCommand: ./bin/job-service
+    envVars:
+      - key: PORT
+        value: "10000"
+      - fromGroup: elverse-supabase
+      - fromGroup: elverse-api-origins
+
+  - type: pserv
+    name: elverse-analytics-service
+    runtime: go
+    region: frankfurt
+    plan: 0.5c-512mb
+    rootDir: apps/backend/analytics-service
+    buildCommand: mkdir -p bin && go build -o bin/analytics-service ./cmd
+    startCommand: ./bin/analytics-service
+    envVars:
+      - key: PORT
+        value: "10000"
+
+  - type: pserv
+    name: elverse-elspace-service
+    runtime: go
+    region: frankfurt
+    plan: 0.5c-512mb
+    rootDir: apps/backend/elspace-service
+    buildCommand: mkdir -p bin && go build -o bin/elspace-service ./cmd
+    startCommand: ./bin/elspace-service
+    envVars:
+      - key: PORT
+        value: "10000"
+      - fromGroup: elverse-supabase
+
+  - type: pserv
+    name: elverse-elcoders-service
+    runtime: go
+    region: frankfurt
+    plan: 0.5c-512mb
+    rootDir: apps/backend/elcoders-service
+    buildCommand: mkdir -p bin && go build -o bin/elcoders-service ./cmd
+    startCommand: ./bin/elcoders-service
+    envVars:
+      - key: PORT
+        value: "10000"
+      - fromGroup: elverse-supabase
+
+  - type: pserv
+    name: elverse-president-service
+    runtime: go
+    region: frankfurt
+    plan: 0.5c-512mb
+    rootDir: apps/backend/president-service
+    buildCommand: mkdir -p bin && go build -o bin/president-service ./cmd
+    startCommand: ./bin/president-service
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: ENVIRONMENT
+        value: production
+      - fromGroup: elverse-supabase
+      - key: PRESIDENT_TOTP_ENCRYPTION_KEY
+        sync: false
+      - key: PRESIDENT_ALLOWED_ORIGINS
+        value: https://president.elverse.com
+      - key: RESEND_API_KEY
+        sync: false
+      - key: ELCODERS_EMAIL_FROM
+        sync: false
+      - key: ELCODERS_PUBLIC_SITE_URL
+        value: https://elcoders.elverse.com
+
+  - type: pserv
+    name: elverse-crm-service
+    runtime: go
+    region: frankfurt
+    plan: 0.5c-512mb
+    rootDir: apps/backend/crm-service
+    buildCommand: mkdir -p bin && go build -o bin/crm-service ./cmd
+    startCommand: ./bin/crm-service
+    envVars:
+      - key: PORT
+        value: "10000"
+
+  - type: pserv
+    name: elverse-marketplace-service
+    runtime: go
+    region: frankfurt
+    plan: 0.5c-512mb
+    rootDir: apps/backend/marketplace-service
+    buildCommand: mkdir -p bin && go build -o bin/marketplace-service ./cmd
+    startCommand: ./bin/marketplace-service
+    envVars:
+      - key: PORT
+        value: "10000"
+
+  - type: pserv
+    name: elverse-dispute-service
+    runtime: go
+    region: frankfurt
+    plan: 0.5c-512mb
+    rootDir: apps/backend/dispute-service
+    buildCommand: mkdir -p bin && go build -o bin/dispute-service ./cmd
+    startCommand: ./bin/dispute-service
+    envVars:
+      - key: PORT
+        value: "10000"
+
+  - type: pserv
+    name: elverse-consultation-service
+    runtime: go
+    region: frankfurt
+    plan: 0.5c-512mb
+    rootDir: apps/backend/consultation-service
+    buildCommand: mkdir -p bin && go build -o bin/consultation-service ./cmd
+    startCommand: ./bin/consultation-service
+    envVars:
+      - key: PORT
+        value: "10000"
+
+  - type: pserv
+    name: elverse-notification-email-service
+    runtime: node
+    region: frankfurt
+    plan: 0.5c-512mb
+    buildCommand: CI=true pnpm install --frozen-lockfile --filter @elverse/notification-email-service... --prod
+    startCommand: pnpm --filter @elverse/notification-email-service start
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: EMAIL_PORT
+        value: "10000"
+      - fromGroup: elverse-supabase
+      - key: EMAIL_SERVICE_KEY
+        generateValue: true
+      - key: EMAIL_OTP_HMAC_SECRET
+        generateValue: true
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_SECURE
+        value: "false"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        value: EL VERSE <no-reply@elverse.com>

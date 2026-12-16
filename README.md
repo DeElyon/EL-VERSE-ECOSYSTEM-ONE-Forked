@@ -260,20 +260,11 @@ pnpm dev
 
 ## ⚡ Deployment Configuration
 
-Backend services are configured for deployment on **Render** via `infrastructure/render.yaml`. The API Gateway is a standalone Go module under `apps/backend/api-gateway`:
+The backend-only Render Blueprint is `infrastructure/render.yaml`. Create a Render Blueprint from the repository and select that file as its Blueprint path. It configures the API gateway as the only public service and the Go, Python, and email services as private services. Do not deploy the repository as one generic public Node service with the root `pnpm run build` or `yarn start`; that builds the frontend workspace and does not start the backend. The Blueprint's private Node service is specifically filtered to the notification email backend.
 
-```yaml
-services:
-  - type: web
-    name: elverse-api-gateway
-    env: go
-    rootDir: apps/backend/api-gateway
-    buildCommand: go build -o bin/api-gateway ./cmd
-    startCommand: ./bin/api-gateway
-    envVars:
-      - key: PORT
-        value: 10000
-```
+Before applying the Blueprint, supply the Supabase keys, the Supabase JWT signing secret, AI provider credentials, Paystack secret, SMTP credentials, and the President TOTP encryption key in Render. The AI inference service also needs a PostgreSQL `DATABASE_URL` with the required schema/extensions. Apply the ordered SQL migrations in `apps/db/migrations` to the Supabase project before sending production traffic. `PRESIDENT_TOTP_ENCRYPTION_KEY` must be base64-encoded 32-byte key material (for example, generate it with `openssl rand -base64 32`). Review Render's plan and monthly cost for every service before confirming deployment.
+
+The API gateway is the only service that needs a public custom domain. Configure frontend deployments separately and set their `NEXT_PUBLIC_API_URL` to that gateway URL.
 
 ---
 

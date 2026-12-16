@@ -19,19 +19,24 @@ type WorkflowEdge struct {
 }
 
 type WorkflowDef struct {
-	Name    string         `json:"name"`
+	Name    string            `json:"name"`
 	Trigger map[string]string `json:"trigger"`
-	Nodes   []WorkflowNode `json:"nodes"`
-	Edges   []WorkflowEdge `json:"edges"`
+	Nodes   []WorkflowNode    `json:"nodes"`
+	Edges   []WorkflowEdge    `json:"edges"`
 }
 
 func main() {
+	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"status": "ok", "service": "automation-service"})
+	})
+
 	http.HandleFunc("/v1/automation/run", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		var wf WorkflowDef
 		if err := json.NewDecoder(r.Body).Decode(&wf); err != nil {
 			wf = WorkflowDef{
-				Name: "Sample DAG Workflow",
+				Name:    "Sample DAG Workflow",
 				Trigger: map[string]string{"type": "event", "event": "user.enrolled"},
 				Nodes: []WorkflowNode{
 					{ID: "n1", Type: "ai.prompt", Config: map[string]interface{}{"persona": "menato"}},
@@ -41,9 +46,9 @@ func main() {
 			}
 		}
 		json.NewEncoder(w).Encode(map[string]interface{}{
-			"status": "success",
-			"workflow": wf.Name,
-			"execution_id": "run-99823",
+			"status":         "success",
+			"workflow":       wf.Name,
+			"execution_id":   "run-99823",
 			"executed_nodes": len(wf.Nodes),
 		})
 	})
