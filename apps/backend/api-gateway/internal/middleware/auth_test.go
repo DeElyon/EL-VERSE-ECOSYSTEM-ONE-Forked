@@ -50,3 +50,27 @@ func TestJWTMiddleware(t *testing.T) {
 		t.Errorf("Expected 200 OK for valid JWT token, got %d", resp.StatusCode)
 	}
 }
+
+func TestPublicAndArmRoutesWithoutGatewayJWT(t *testing.T) {
+	app := fiber.New()
+	app.Use(JWTMiddleware(""))
+	app.Get("/health", func(c *fiber.Ctx) error { return c.SendString("ok") })
+	app.Get("/v1/elites/auth/login", func(c *fiber.Ctx) error { return c.SendString("login") })
+	app.Get("/v1/elites/courses", func(c *fiber.Ctx) error { return c.SendString("courses") })
+	app.Get("/v1/nexel/feed", func(c *fiber.Ctx) error { return c.SendString("feed") })
+
+	for _, path := range []string{"/health", "/v1/elites/auth/login", "/v1/elites/courses"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		resp, err := app.Test(req)
+		if err != nil || resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: expected 200 with no gateway JWT, got %d", path, resp.StatusCode)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/nexel/feed", nil)
+	req.Header.Set("Authorization", "Bearer supabase-access-token")
+	resp, err := app.Test(req)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("Supabase arm bearer should reach the arm service, got %d", resp.StatusCode)
+	}
+}

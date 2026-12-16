@@ -36,8 +36,12 @@ services:
         value: http://elverse-elcoders-service:10000
       - key: PRESIDENT_SERVICE_URL
         value: http://elverse-president-service:10000
+      - key: MESSAGING_SERVICE_URL
+        value: http://elverse-messaging-service:10005
+      - key: AI_SERVICE_URL
+        value: http://elverse-ai-inference:10000
       - key: ALLOWED_ORIGINS
-        value: https://elcoders.elverse.com,https://portal.elcoders.elverse.com,https://dev.elcoders.elverse.com,https://elspace.elverse.com,https://president.elverse.com
+        value: https://elcoders.elverse.com,https://portal.elcoders.elverse.com,https://dev.elcoders.elverse.com,https://elspace.elverse.com,https://elites.elverse.com,https://elaccess.elverse.com,https://nexel.elverse.com,https://crm.elverse.com,https://business.elverse.com,https://ai.elverse.com,https://automation.elverse.com,https://president.elverse.com
 
   - type: web
     name: elverse-auth-service
@@ -129,11 +133,18 @@ services:
     rootDir: apps/backend/messaging-service
     buildCommand: go build -o bin/messaging-service ./cmd
     startCommand: ./bin/messaging-service
+    healthCheckPath: /health
     envVars:
       - key: PORT
         value: 10005
       - key: GO_ENV
         value: production
+      - key: SUPABASE_URL
+        value: https://kipafxeitjrlqtdhzhse.supabase.co
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
 
   - type: web
     name: elverse-ai-inference
