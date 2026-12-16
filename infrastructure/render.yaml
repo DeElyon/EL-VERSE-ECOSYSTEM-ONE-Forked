@@ -21,7 +21,7 @@ services:
     plan: 0.5c-512mb
     rootDir: .
     dockerfilePath: ./infrastructure/docker/Dockerfile.api-gateway
-    dockerContext: ./apps/backend/api-gateway
+    dockerContext: .
     healthCheckPath: /health
     envVars:
       - key: PORT
