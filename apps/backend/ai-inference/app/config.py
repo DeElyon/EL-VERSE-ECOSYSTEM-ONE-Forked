@@ -4,8 +4,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # Supabase & DB
-    supabase_url: str = "https://kipafxeitjrlqtdhzhse.supabase.co"
-    supabase_service_role_key: str = "placeholder_key"
+    supabase_url: str = ""
+    supabase_service_role_key: str = ""
     database_url: str = "postgres://postgres:postgres@localhost:5432/postgres"
 
     # LLM Providers
@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     embedding_dimensions: int = 1536
 
     # Service
-    internal_api_key: str = "ai_internal_secret_key"
+    internal_api_key: str = ""
     log_level: str = "INFO"
 
 settings = Settings()

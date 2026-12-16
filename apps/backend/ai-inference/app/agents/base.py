@@ -3,6 +3,7 @@ import json
 from openai import AsyncOpenAI
 from app.tools.registry import registry
 from app.config import settings
+from app.agent_config import record_agent_usage
 
 class BaseAgent:
     persona: str
@@ -10,55 +11,50 @@ class BaseAgent:
     model: str
 
     def __init__(self):
-        self.client = AsyncOpenAI(api_key=settings.openai_api_key or "mock-key")
-
-    def _local_reply(self, message: str) -> str:
-        q = message.lower()
-        if self.persona == "menato":
-            if any(k in q for k in ["start", "begin", "new", "e rank", "beginner"]):
-                return "Start at E rank: pick one track, learn the foundations, and build one small thing every week. Consistency beats speed. Tell me your track (Frontend, Backend, Fullstack, Mobile, Data & AI, or DevOps) and I’ll map your first two weeks."
-            if any(k in q for k in ["rank up", "promot", "c to b", "b to a", "next rank"]):
-                return "To rank up in ELITES, focus on real projects, explain your decisions, and show consistency. Ask a tutor/mentor for a review when you have work you’re proud of—rank-ups come from demonstrated skill, not time spent."
-            if "frontend" in q:
-                return "Frontend path (E→A): HTML/CSS foundations → JavaScript → React → accessibility/performance/testing. Build something real at every step."
-            if "backend" in q:
-                return "Backend path (E→A): one language well → APIs & databases → auth/validation/testing → deployment. Build small services that solve real problems."
-            if "data" in q or "ai" in q:
-                return "Data & AI path (D→S): Python foundations → data analysis → ML essentials → LLM apps/RAG → capstone. Keep it practical and project-based."
-        return f"I'm {self.persona.capitalize()} for ELITES. Ask me about tracks, the E–S rank system, or your next learning step. (Live model not configured; set OPENAI_API_KEY for full AI responses.)"
+        self.client = AsyncOpenAI(api_key=settings.openai_api_key) if settings.openai_api_key else None
 
     async def stream_chat(
         self,
         message: str,
         history: list[dict],
         context: dict,
+        agent_config: dict | None = None,
     ) -> AsyncIterator[dict]:
+        config = agent_config or {}
+        if self.client is None:
+            raise RuntimeError("AI model provider is not configured")
+        model = config.get("model") or self.model
+        system_prompt = config.get("system_prompt") or self.system_prompt
         messages = [
-            {"role": "system", "content": self.system_prompt},
+            {"role": "system", "content": system_prompt},
             *history,
             {"role": "user", "content": message},
         ]
 
         tools = registry.openai_schemas(self.persona)
-
-        if not settings.openai_api_key or settings.openai_api_key == "mock-key":
-            # Provide a useful local fallback so Mentor AI works out of the box.
-            yield {"type": "text_delta", "content": self._local_reply(message)}
-            yield {"type": "done"}
-            return
+        enabled = set(config.get("tools_enabled") or [])
+        disabled = set(config.get("tools_disabled") or [])
+        if enabled:
+            tools = [tool for tool in tools if tool.get("function", {}).get("name") in enabled]
+        if disabled:
+            tools = [tool for tool in tools if tool.get("function", {}).get("name") not in disabled]
 
         while True:
             stream = await self.client.chat.completions.create(
-                model=self.model,
+                model=model,
                 messages=messages,
                 tools=tools if tools else None,
                 stream=True,
+                stream_options={"include_usage": True},
             )
 
             tool_calls = {}
             assistant_content = ""
+            tokens_used = 0
 
             async for chunk in stream:
+                if chunk.usage:
+                    tokens_used += chunk.usage.total_tokens or 0
                 if not chunk.choices:
                     continue
                 delta = chunk.choices[0].delta
@@ -82,6 +78,8 @@ class BaseAgent:
                             }
                         if tc.function.arguments:
                             tool_calls[idx]["arguments"] += tc.function.arguments
+
+            await record_agent_usage(self.persona, tokens_used)
 
             if tool_calls:
                 messages.append({
