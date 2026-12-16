@@ -17,7 +17,13 @@ import (
 )
 
 func main() {
-	cfg := config.LoadConfig()
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		log.Fatalf("Failed to load configuration: %v", err)
+	}
+	if strings.TrimSpace(cfg.AllowedOrigins) == "" {
+		log.Fatal("ALLOWED_ORIGINS must be configured")
+	}
 
 	app := fiber.New(fiber.Config{
 		AppName: "EL VERSE API Gateway",
