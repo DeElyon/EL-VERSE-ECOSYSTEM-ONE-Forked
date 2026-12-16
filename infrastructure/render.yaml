@@ -1,10 +1,9 @@
 services:
   - type: web
     name: elverse-api-gateway
-    env: go
-    rootDir: apps/backend/api-gateway
-    buildCommand: go build -o bin/api-gateway ./cmd
-    startCommand: ./bin/api-gateway
+    env: docker
+    dockerfilePath: ./infrastructure/docker/Dockerfile.api-gateway
+    dockerContext: .
     healthCheckPath: /health
     envVars:
       - key: PORT
