@@ -116,6 +116,13 @@ func main() {
 	mux.HandleFunc("GET /v1/president/applications/{id}", app.elcodersApplicationDetail)
 	mux.HandleFunc("POST /v1/president/applications/{id}/stage", app.moveElcodersApplication)
 	mux.HandleFunc("POST /v1/president/applications/{id}/interviews", app.scheduleElcodersInterview)
+	mux.HandleFunc("GET /v1/president/hiring/applications", app.ecosystemHiringApplications)
+	mux.HandleFunc("POST /v1/president/hiring/applications/{id}/stage", app.moveEcosystemHiringApplication)
+	mux.HandleFunc("GET /v1/president/hiring/requests", app.ecosystemHiringRequests)
+	mux.HandleFunc("POST /v1/president/hiring/requests/{id}/approve", app.reviewElcodersActionRequest("approve"))
+	mux.HandleFunc("POST /v1/president/hiring/requests/{id}/reject", app.reviewElcodersActionRequest("reject"))
+	mux.HandleFunc("GET /v1/president/agents", app.agentConfigs)
+	mux.HandleFunc("PATCH /v1/president/agents/{key}", app.updateAgentConfig)
 	mux.HandleFunc("GET /v1/president/arms", app.arms)
 	mux.HandleFunc("GET /v1/president/promotions", app.promotionRequests)
 	mux.HandleFunc("POST /v1/president/promotions/{id}/approve", app.reviewPromotion("approve"))
@@ -137,6 +144,128 @@ func main() {
 		log.Printf("president service stopped: %v", err)
 		os.Exit(1)
 	}
+}
+
+func (s *server) agentConfigs(w http.ResponseWriter, r *http.Request) {
+	if _, role, err := s.requirePresident(r.Context(), r, w); err != nil || role != "president" {
+		http.Error(w, "President authentication required.", http.StatusForbidden)
+		return
+	}
+	rows, err := s.getRows(r.Context(), "ai_agent_config", "select=agent_key,display_name,arm_scope,model,tools_enabled,tools_disabled,status,daily_token_budget,tokens_used_today,updated_at,updated_by&order=display_name.asc")
+	if err != nil {
+		http.Error(w, "Agent settings are unavailable.", http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, http.StatusOK, rows)
+}
+
+func (s *server) updateAgentConfig(w http.ResponseWriter, r *http.Request) {
+	if !s.sameOrigin(w, r) {
+		return
+	}
+	actor, role, err := s.requirePresident(r.Context(), r, w)
+	if err != nil || role != "president" {
+		http.Error(w, "President authentication required.", http.StatusForbidden)
+		return
+	}
+	key := r.PathValue("key")
+	if len(key) < 2 || len(key) > 80 {
+		http.Error(w, "Invalid agent key.", http.StatusBadRequest)
+		return
+	}
+	var in struct {
+		Email         string   `json:"email"`
+		Password      string   `json:"password"`
+		TOTP          string   `json:"totp"`
+		Status        string   `json:"status"`
+		Model         string   `json:"model"`
+		Budget        int64    `json:"daily_token_budget"`
+		ToolsEnabled  []string `json:"tools_enabled"`
+		ToolsDisabled []string `json:"tools_disabled"`
+		Reason        string   `json:"reason"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	if json.NewDecoder(r.Body).Decode(&in) != nil || !strings.Contains(in.Email, "@") || len(in.Password) < 8 || !validTOTPInput(in.TOTP) || len(strings.TrimSpace(in.Reason)) < 5 || len(in.Reason) > 1000 {
+		http.Error(w, "Re-enter President credentials, current authenticator code and a reason.", http.StatusBadRequest)
+		return
+	}
+	if !s.attempts.allow("agent-config:" + clientIP(r)) {
+		http.Error(w, "Too many attempts. Try again later.", http.StatusTooManyRequests)
+		return
+	}
+	session, err := s.passwordGrant(r.Context(), in.Email, in.Password)
+	acc, accountErr := s.presidentAccount(r.Context(), actor)
+	secret, secretErr := s.decryptTOTP(acc.TOTPSecretCiphertext)
+	if err != nil || session.User.ID != actor || accountErr != nil || secretErr != nil || !verifyTOTP(secret, in.TOTP, time.Now()) {
+		http.Error(w, "Reauthentication failed.", http.StatusUnauthorized)
+		return
+	}
+	body := mustJSON(map[string]any{"p_actor": actor, "p_agent": key, "p_status": in.Status, "p_model": in.Model, "p_budget": in.Budget, "p_tools_enabled": in.ToolsEnabled, "p_tools_disabled": in.ToolsDisabled, "p_reason": strings.TrimSpace(in.Reason)})
+	var result any
+	if err := s.supabase(r.Context(), http.MethodPost, "/rest/v1/rpc/president_update_agent_config", s.cfg.serviceKey, "", body, &result); err != nil {
+		http.Error(w, "Agent configuration update was rejected.", http.StatusConflict)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "updated", "agent_key": key})
+}
+
+func (s *server) ecosystemHiringApplications(w http.ResponseWriter, r *http.Request) {
+	if _, role, err := s.requirePresident(r.Context(), r, w); err != nil || role != "president" {
+		http.Error(w, "President authentication required.", http.StatusForbidden)
+		return
+	}
+	rows, err := s.getRows(r.Context(), "ecosystem_job_applications", "select=id,arm,job_posting_id,full_name,primary_stack,seniority_claimed,stage,overall_score,assigned_reviewer_id,created_at,updated_at,ecosystem_job_postings(title,slug)&order=created_at.desc&limit=1000")
+	if err != nil {
+		http.Error(w, "Cross-arm hiring data is unavailable. Apply the ecosystem recruitment migration.", http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, http.StatusOK, rows)
+}
+
+func (s *server) moveEcosystemHiringApplication(w http.ResponseWriter, r *http.Request) {
+	if !s.sameOrigin(w, r) {
+		return
+	}
+	actor, role, err := s.requirePresident(r.Context(), r, w)
+	if err != nil || role != "president" {
+		http.Error(w, "President authentication required.", http.StatusForbidden)
+		return
+	}
+	id := r.PathValue("id")
+	if !validUUID(id) {
+		http.Error(w, "Invalid application id.", http.StatusBadRequest)
+		return
+	}
+	var in struct {
+		Arm    string `json:"arm"`
+		Stage  string `json:"stage"`
+		Reason string `json:"reason"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+	if json.NewDecoder(r.Body).Decode(&in) != nil || !contains([]string{"elaccess", "elites", "elspace", "nexel"}, in.Arm) || len(strings.TrimSpace(in.Reason)) < 5 || len(in.Reason) > 1000 {
+		http.Error(w, "Arm, stage and decision reason are required.", http.StatusBadRequest)
+		return
+	}
+	body := mustJSON(map[string]any{"p_actor": actor, "p_arm": in.Arm, "p_application": id, "p_stage": in.Stage, "p_reason": strings.TrimSpace(in.Reason), "p_president_override": true})
+	var result any
+	if err := s.supabase(r.Context(), http.MethodPost, "/rest/v1/rpc/move_ecosystem_application", s.cfg.serviceKey, "", body, &result); err != nil {
+		http.Error(w, "Application stage override was rejected.", http.StatusConflict)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "updated", "application_id": id, "stage": in.Stage})
+}
+
+func (s *server) ecosystemHiringRequests(w http.ResponseWriter, r *http.Request) {
+	if _, role, err := s.requirePresident(r.Context(), r, w); err != nil || role != "president" {
+		http.Error(w, "President authentication required.", http.StatusForbidden)
+		return
+	}
+	rows, err := s.getRows(r.Context(), "president_action_requests", "select=id,arm,requested_by,action,entity_type,entity_id,payload,reason,status,requested_at&arm=in.(elaccess,elites,elspace,nexel)&action=like.career_posting_*&status=eq.pending&order=requested_at.asc&limit=300")
+	if err != nil {
+		http.Error(w, "Career authorization requests are unavailable.", http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, http.StatusOK, rows)
 }
 
 // elcodersApplications returns a deliberately limited review projection; resume
@@ -933,6 +1062,15 @@ func validUUID(value string) bool {
 		}
 	}
 	return true
+}
+
+func contains(values []string, value string) bool {
+	for _, candidate := range values {
+		if candidate == value {
+			return true
+		}
+	}
+	return false
 }
 
 func ipAllowed(raw string, allowlist []string) bool {
