@@ -101,6 +101,17 @@ func TestMinorUnitsAndUniqueReference(t *testing.T) {
 	}
 }
 
+func TestPaystackNgnFee(t *testing.T) {
+	fee, err := paystackFeeMinor("NGN", 500000)
+	if err != nil || fee != 17500 {
+		t.Fatalf("expected 5000 NGN fee 175 NGN, got %d, %v", fee, err)
+	}
+	fee, err = paystackFeeMinor("NGN", 20000000)
+	if err != nil || fee != 200000 {
+		t.Fatalf("expected fee cap 2000 NGN, got %d, %v", fee, err)
+	}
+}
+
 func TestProjectDepositCalculation(t *testing.T) {
 	for input, want := range map[string]string{"100.00": "30.00", "1000.01": "300.00", "0.01": "0.00"} {
 		got, err := thirtyPercent(json.Number(input))

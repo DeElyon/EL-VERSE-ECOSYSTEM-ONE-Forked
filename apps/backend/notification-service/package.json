@@ -1,0 +1,12 @@
+{
+  "name": "@elverse/notification-email-service",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "email": "node email-server.mjs",
+    "start": "node email-server.mjs"
+  },
+  "dependencies": {
+    "nodemailer": "^7.0.12"
+  }
+}

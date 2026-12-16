@@ -12,6 +12,12 @@ importers:
         specifier: ^2.11.14
         version: 2.11.14
 
+  apps/backend/notification-service:
+    dependencies:
+      nodemailer:
+        specifier: ^7.0.12
+        version: 7.0.13
+
   apps/web/admin-panel:
     dependencies:
       '@elverse/pwa':
@@ -958,6 +964,10 @@ packages:
       sass:
         optional: true
 
+  nodemailer@7.0.13:
+    resolution: {integrity: sha512-PNDFSJdP+KFgdsG3ZzMXCgquO7I6McjY2vlqILjtJd0hy8wEvtugS9xKRF2NWlPNGxvLCXlTNIae4serI7dinw==}
+    engines: {node: '>=6.0.0'}
+
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
 
@@ -1388,6 +1398,8 @@ snapshots:
       - '@next/safe-image-optimization-wasm32'
       - '@types/node'
       - babel-plugin-macros
+
+  nodemailer@7.0.13: {}
 
   picocolors@1.1.1: {}
 

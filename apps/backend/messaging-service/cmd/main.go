@@ -1,10 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"log"
+	"net/http"
+	"net/url"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -42,6 +46,95 @@ func newHub() *Hub {
 		register:   make(chan *Client),
 		unregister: make(chan *Client),
 	}
+}
+
+func verifySupabaseToken(token string) (string, bool) {
+	supabaseURL := strings.TrimRight(os.Getenv("SUPABASE_URL"), "/")
+	anonKey := os.Getenv("SUPABASE_ANON_KEY")
+	if token == "" || supabaseURL == "" || anonKey == "" {
+		return "", false
+	}
+	req, err := http.NewRequest(http.MethodGet, supabaseURL+"/auth/v1/user", nil)
+	if err != nil {
+		return "", false
+	}
+	req.Header.Set("apikey", anonKey)
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		return "", false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", false
+	}
+	var identity struct {
+		ID string `json:"id"`
+	}
+	if json.NewDecoder(resp.Body).Decode(&identity) != nil || identity.ID == "" {
+		return "", false
+	}
+	return identity.ID, true
+}
+
+func isConversationMember(userID, conversationID string) bool {
+	supabaseURL := strings.TrimRight(os.Getenv("SUPABASE_URL"), "/")
+	serviceKey := os.Getenv("SUPABASE_SERVICE_ROLE_KEY")
+	if supabaseURL == "" || serviceKey == "" || userID == "" || conversationID == "" {
+		return false
+	}
+	endpoint := supabaseURL + "/rest/v1/nexel_conversation_members?select=user_id&conversation_id=eq." +
+		url.QueryEscape(conversationID) + "&user_id=eq." + url.QueryEscape(userID)
+	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("apikey", serviceKey)
+	req.Header.Set("Authorization", "Bearer "+serviceKey)
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return false
+	}
+	var rows []map[string]any
+	return json.NewDecoder(resp.Body).Decode(&rows) == nil && len(rows) == 1
+}
+
+func persistNexelMessage(senderID string, payload MessagePayload) error {
+	supabaseURL := strings.TrimRight(os.Getenv("SUPABASE_URL"), "/")
+	serviceKey := os.Getenv("SUPABASE_SERVICE_ROLE_KEY")
+	if supabaseURL == "" || serviceKey == "" {
+		return fmt.Errorf("messaging storage is not configured")
+	}
+	body, err := json.Marshal(map[string]any{
+		"conversation_id": payload.ChannelID,
+		"sender_id":       senderID,
+		"body":            payload.Content,
+		"message_type":    "text",
+	})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequest(http.MethodPost, supabaseURL+"/rest/v1/nexel_messages", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("apikey", serviceKey)
+	req.Header.Set("Authorization", "Bearer "+serviceKey)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Prefer", "return=minimal")
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("message insert returned %d", resp.StatusCode)
+	}
+	return nil
 }
 
 func (h *Hub) run() {
@@ -96,6 +189,13 @@ func main() {
 	})
 
 	app.Get("/ws", websocket.New(func(c *websocket.Conn) {
+		token := c.Query("access_token")
+		senderID, authenticated := verifySupabaseToken(token)
+		if !authenticated {
+			_ = c.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.ClosePolicyViolation, "Authentication required"), time.Now().Add(time.Second))
+			_ = c.Close()
+			return
+		}
 		client := &Client{
 			conn:     c,
 			channels: make(map[string]bool),
@@ -121,6 +221,9 @@ func main() {
 
 			switch payload.Type {
 			case "join_channel":
+				if !isConversationMember(senderID, payload.ChannelID) {
+					continue
+				}
 				client.mu.Lock()
 				client.channels[payload.ChannelID] = true
 				client.mu.Unlock()
@@ -129,6 +232,14 @@ func main() {
 				delete(client.channels, payload.ChannelID)
 				client.mu.Unlock()
 			case "chat":
+				if !isConversationMember(senderID, payload.ChannelID) {
+					continue
+				}
+				payload.SenderID = senderID
+				if err := persistNexelMessage(senderID, payload); err != nil {
+					_ = c.WriteJSON(map[string]string{"type": "error", "message": "Message could not be persisted"})
+					continue
+				}
 				hub.broadcast <- payload
 			}
 		}

@@ -330,9 +330,24 @@ func initialize(w http.ResponseWriter, r *http.Request, c config, arm string) {
 	if amount == "" {
 		amount = res[0].TotalAmount
 	}
+	currency := res[0].Currency
+	if currency == "" {
+		currency = "NGN"
+	}
 	kobo, err := toMinor(string(amount))
 	if err != nil || kobo <= 0 {
 		http.Error(w, "Invalid billable amount", 500)
+		return
+	}
+	feeMinor, feeErr := paystackFeeMinor(currency, kobo)
+	if feeErr != nil {
+		http.Error(w, "Unsupported payment currency", 400)
+		return
+	}
+	grossMinor := kobo + feeMinor
+	grossAmount, grossErr := minorToMajor(grossMinor)
+	if grossErr != nil {
+		http.Error(w, "Could not calculate checkout amount", 500)
 		return
 	}
 	ref, err := newReference()
@@ -340,11 +355,11 @@ func initialize(w http.ResponseWriter, r *http.Request, c config, arm string) {
 		http.Error(w, "Unable to create payment reference", 500)
 		return
 	}
-	currency := res[0].Currency
-	if currency == "" {
-		currency = "NGN"
-	}
-	row := payment{Arm: arm, UserID: user.ID, Purpose: in.Purpose, RelatedID: in.RelatedID, Amount: amount, Currency: currency, Status: "pending", Reference: ref, Metadata: metadata}
+	metadata["base_amount_minor"] = kobo
+	metadata["paystack_fee_minor"] = feeMinor
+	metadata["gross_amount_minor"] = grossMinor
+	metadata["fee_bearer"] = "customer"
+	row := payment{Arm: arm, UserID: user.ID, Purpose: in.Purpose, RelatedID: in.RelatedID, Amount: grossAmount, Currency: currency, Status: "pending", Reference: ref, Metadata: metadata}
 	created := []payment{}
 	if err := db(r.Context(), c, http.MethodPost, "payments", row, &created); err != nil || len(created) != 1 {
 		http.Error(w, "Could not create payment record", 500)
@@ -376,7 +391,7 @@ func initialize(w http.ResponseWriter, r *http.Request, c config, arm string) {
 			return
 		}
 	}
-	body := map[string]any{"email": user.Email, "amount": kobo, "currency": currency, "reference": ref, "callback_url": os.Getenv("PAYSTACK_CALLBACK_URL"), "metadata": metadata}
+	body := map[string]any{"email": user.Email, "amount": grossMinor, "currency": currency, "reference": ref, "callback_url": os.Getenv("PAYSTACK_CALLBACK_URL"), "metadata": metadata}
 	var ps paystackResponse
 	if err := paystack(r.Context(), c, http.MethodPost, "transaction/initialize", body, &ps); err != nil || !ps.Status || ps.Data.AuthorizationURL == "" {
 		_ = patchPayment(r.Context(), c, ref, map[string]any{"status": "failed"})
@@ -384,7 +399,7 @@ func initialize(w http.ResponseWriter, r *http.Request, c config, arm string) {
 		return
 	}
 	_ = token
-	respond(w, 200, map[string]string{"authorization_url": ps.Data.AuthorizationURL, "reference": ref})
+	respond(w, 200, map[string]any{"authorization_url": ps.Data.AuthorizationURL, "reference": ref, "base_amount_minor": kobo, "paystack_fee_minor": feeMinor, "gross_amount_minor": grossMinor, "currency": currency})
 }
 
 func webhook(w http.ResponseWriter, r *http.Request, c config) {
@@ -979,6 +994,29 @@ func toMinor(value string) (int64, error) {
 		return 0, errors.New("amount too large")
 	}
 	return r.Num().Int64(), nil
+}
+
+func paystackFeeMinor(currency string, baseMinor int64) (int64, error) {
+	if !strings.EqualFold(currency, "NGN") {
+		return 0, errors.New("only NGN Paystack fees are supported")
+	}
+	if baseMinor <= 0 {
+		return 0, errors.New("base amount must be positive")
+	}
+	fee := (baseMinor*15)/1000 + 10000
+	if fee > 200000 {
+		fee = 200000
+	}
+	return fee, nil
+}
+
+func minorToMajor(minor int64) (json.Number, error) {
+	if minor < 0 {
+		return "", errors.New("invalid minor amount")
+	}
+	whole, cents := new(big.Int), new(big.Int)
+	whole.QuoRem(big.NewInt(minor), big.NewInt(100), cents)
+	return json.Number(fmt.Sprintf("%s.%02d", whole.String(), cents.Int64())), nil
 }
 func thirtyPercent(amount json.Number) (json.Number, error) {
 	r, ok := new(big.Rat).SetString(string(amount))
