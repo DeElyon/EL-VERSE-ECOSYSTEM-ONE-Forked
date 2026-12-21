@@ -134,7 +134,7 @@ CREATE TABLE IF NOT EXISTS public.elites_payouts (
 
 CREATE TABLE IF NOT EXISTS public.elaccess_documents (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  document_type text NOT NULL CHECK(document_type IN ('ssce','degree_enrollment','degree_certificate','skill_portfolio','skill_certificate','skill_github','business_registration')),
+  document_type text NOT NULL CHECK(document_type IN ('ssce','degree_enrollment','degree_certificate','skill_portfolio','skill_certificate','skill_github','business_registration','cv','application_letter')),
   file_url text NOT NULL, file_name text NOT NULL, verified boolean NOT NULL DEFAULT false, verified_by uuid REFERENCES auth.users(id),
   verified_at timestamptz, rejection_reason text, uploaded_at timestamptz NOT NULL DEFAULT now()
 );

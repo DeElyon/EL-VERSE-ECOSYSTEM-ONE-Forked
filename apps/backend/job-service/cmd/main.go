@@ -152,29 +152,30 @@ func (s service) apply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		PostingID   string `json:"jobPostingId"`
-		Name        string `json:"fullName"`
-		Email       string `json:"email"`
-		Phone       string `json:"phone"`
-		Country     string `json:"country"`
-		City        string `json:"city"`
-		Stack       string `json:"primaryStack"`
-		Seniority   string `json:"seniorityClaimed"`
-		Years       *int   `json:"yearsExperience"`
-		ResumeKey   string `json:"resumeKey"`
-		ResumeText  string `json:"resumeText"`
-		CoverLetter string `json:"coverLetterText"`
-		GitHub      string `json:"githubUrl"`
-		Portfolio   string `json:"portfolioUrl"`
-		LinkedIn    string `json:"linkedinUrl"`
+		PostingID            string `json:"jobPostingId"`
+		Name                 string `json:"fullName"`
+		Email                string `json:"email"`
+		Phone                string `json:"phone"`
+		Country              string `json:"country"`
+		City                 string `json:"city"`
+		Stack                string `json:"primaryStack"`
+		Seniority            string `json:"seniorityClaimed"`
+		Years                *int   `json:"yearsExperience"`
+		ResumeKey            string `json:"resumeKey"`
+		ApplicationLetterKey string `json:"applicationLetterKey"`
+		ResumeText           string `json:"resumeText"`
+		CoverLetter          string `json:"coverLetterText"`
+		GitHub               string `json:"githubUrl"`
+		Portfolio            string `json:"portfolioUrl"`
+		LinkedIn             string `json:"linkedinUrl"`
 	}
 	if !decode(w, r, &in) {
 		fail(w, 400, "Invalid application")
 		return
 	}
 	addr, mailErr := mail.ParseAddress(in.Email)
-	if !validUUID(in.PostingID) || strings.TrimSpace(in.Name) == "" || len(in.Name) > 160 || mailErr != nil || addr.Address != in.Email || len(in.ResumeText) > 200000 || len(in.CoverLetter) > 10000 || !validUUID(strings.TrimSuffix(in.ResumeKey, ".pdf")) || !strings.HasSuffix(in.ResumeKey, ".pdf") {
-		fail(w, 400, "Name, valid email, open role and uploaded PDF resume are required")
+	if !validUUID(in.PostingID) || strings.TrimSpace(in.Name) == "" || len(in.Name) > 160 || mailErr != nil || addr.Address != in.Email || len(in.ResumeText) > 200000 || len(in.CoverLetter) > 10000 || !validUUID(strings.TrimSuffix(in.ResumeKey, ".pdf")) || !strings.HasSuffix(in.ResumeKey, ".pdf") || !validUUID(strings.TrimSuffix(in.ApplicationLetterKey, ".pdf")) || !strings.HasSuffix(in.ApplicationLetterKey, ".pdf") {
+		fail(w, 400, "Name, valid email, open role, CV and application letter PDFs are required")
 		return
 	}
 	var postings []map[string]any
@@ -191,7 +192,7 @@ func (s service) apply(w http.ResponseWriter, r *http.Request) {
 	if u, e := s.identity(r); e == nil {
 		userID = u.ID
 	}
-	row := map[string]any{"arm": a, "job_posting_id": in.PostingID, "applicant_id": nullable(userID), "full_name": strings.TrimSpace(in.Name), "email": strings.TrimSpace(in.Email), "phone": nullable(in.Phone), "country": nullable(in.Country), "city": nullable(in.City), "primary_stack": strings.TrimSpace(in.Stack), "seniority_claimed": in.Seniority, "years_experience": in.Years, "resume_key": in.ResumeKey, "resume_text": in.ResumeText, "cover_letter_text": in.CoverLetter, "github_url": nullable(in.GitHub), "portfolio_url": nullable(in.Portfolio), "linkedin_url": nullable(in.LinkedIn), "tracking_code": code}
+	row := map[string]any{"arm": a, "job_posting_id": in.PostingID, "applicant_id": nullable(userID), "full_name": strings.TrimSpace(in.Name), "email": strings.TrimSpace(in.Email), "phone": nullable(in.Phone), "country": nullable(in.Country), "city": nullable(in.City), "primary_stack": strings.TrimSpace(in.Stack), "seniority_claimed": in.Seniority, "years_experience": in.Years, "resume_key": in.ResumeKey, "application_letter_key": in.ApplicationLetterKey, "resume_text": in.ResumeText, "cover_letter_text": in.CoverLetter, "github_url": nullable(in.GitHub), "portfolio_url": nullable(in.Portfolio), "linkedin_url": nullable(in.LinkedIn), "tracking_code": code}
 	var created []map[string]any
 	if err := s.db(r.Context(), http.MethodPost, "ecosystem_job_applications", row, &created); err != nil || len(created) != 1 {
 		fail(w, 503, "Application could not be saved")
@@ -209,19 +210,23 @@ func (s service) uploadResume(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "Upload a PDF resume up to 5 MB")
 		return
 	}
-	f, h, err := r.FormFile("resume")
+	field := "resume"
+	if r.FormValue("document_type") == "application_letter" {
+		field = "application_letter"
+	}
+	f, h, err := r.FormFile(field)
 	if err != nil {
-		fail(w, 400, "Resume PDF is required")
+		fail(w, 400, "PDF document is required")
 		return
 	}
 	defer f.Close()
 	if h.Size > 5<<20 {
-		fail(w, 413, "Resume must be 5 MB or smaller")
+		fail(w, 413, "PDF document must be 5 MB or smaller")
 		return
 	}
 	data, err := io.ReadAll(io.LimitReader(f, (5<<20)+1))
 	if err != nil || len(data) > 5<<20 || !bytes.HasPrefix(data, []byte("%PDF-")) {
-		fail(w, 400, "A valid PDF resume is required")
+		fail(w, 400, "A valid PDF document is required")
 		return
 	}
 	key := uuidString() + ".pdf"
@@ -244,7 +249,11 @@ func (s service) uploadResume(w http.ResponseWriter, r *http.Request) {
 		fail(w, 503, "Resume storage is unavailable")
 		return
 	}
-	respond(w, 201, map[string]string{"resumeKey": key})
+	if field == "resume" {
+		respond(w, 201, map[string]string{"resumeKey": key})
+	} else {
+		respond(w, 201, map[string]string{"applicationLetterKey": key})
+	}
 }
 func (s service) status(w http.ResponseWriter, r *http.Request) {
 	a, ok := armOf(r)

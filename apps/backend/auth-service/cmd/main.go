@@ -455,7 +455,7 @@ func uploadElaccessDocument(w http.ResponseWriter, r *http.Request, c config) {
 	allowed := false
 	if role == "intern" {
 		switch documentType {
-		case "ssce", "degree_enrollment", "degree_certificate", "skill_portfolio", "skill_certificate", "skill_github":
+		case "ssce", "degree_enrollment", "degree_certificate", "skill_portfolio", "skill_certificate", "skill_github", "cv", "application_letter":
 			allowed = true
 		}
 	} else if role == "company" && documentType == "business_registration" {
