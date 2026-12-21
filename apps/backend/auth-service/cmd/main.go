@@ -180,6 +180,13 @@ func register(w http.ResponseWriter, r *http.Request, c config, arm string) {
 		http.Error(w, "Could not save registration details", 500)
 		return
 	}
+	if arm == "elites" && in.Role == "tutor" {
+		application := map[string]any{"user_id": auth.User.ID, "stack": strings.TrimSpace(fmt.Sprint(in.Metadata["primary_stack"])), "pitch": strings.TrimSpace(fmt.Sprint(in.Metadata["teaching_pitch"])), "status": "submitted"}
+		if err := call(r, http.MethodPost, c.URL+"/rest/v1/elites_mentor_applications", c.ServiceKey, "return=minimal", application, nil); err != nil {
+			http.Error(w, "Could not save tutor application", 500)
+			return
+		}
+	}
 	if arm == "elaccess" && in.Role == "company" {
 		companyName, _ := in.Metadata["company_name"].(string)
 		industry, _ := in.Metadata["industry"].(string)
@@ -239,14 +246,14 @@ func login(w http.ResponseWriter, r *http.Request, c config, arm string) {
 	}
 	var active *roleRow
 	for i := range roles {
-		if roles[i].Status == "active" {
+		if roles[i].Status == "active" && (in.Role == "" || roles[i].Role == in.Role) {
 			active = &roles[i]
 			break
 		}
 	}
 	// ELITES learners activate automatically after Supabase confirms their
 	// email. EL ACCESS applicants remain pending until their documents pass review.
-	if active == nil && arm == "elites" && auth.User.ConfirmedAt != nil {
+	if active == nil && in.Role != "tutor" && (in.Role == "" || in.Role == "learner") && arm == "elites" && auth.User.ConfirmedAt != nil {
 		for _, role := range roles {
 			if role.Role == "learner" && role.Status == "pending" {
 				if err := call(r, http.MethodPatch, c.URL+"/rest/v1/user_roles?user_id=eq."+auth.User.ID+"&arm=eq.elites&role=eq.learner", c.ServiceKey, "return=minimal", map[string]string{"status": "active"}, nil); err == nil {
@@ -980,6 +987,9 @@ func validRegistrationDetails(arm string, v request) bool {
 		return true
 	}
 	if arm == "elites" {
+		if v.Role == "tutor" {
+			return get("primary_stack") != "" && get("country") != "" && len([]rune(get("teaching_pitch"))) >= 300
+		}
 		return get("primary_stack") != "" && get("country") != ""
 	}
 	if arm == "elaccess" {
@@ -1012,7 +1022,7 @@ func validRole(arm, role string) bool {
 		return role == "client" || role == "developer_senior" || role == "developer_junior"
 	}
 	if arm == "elites" {
-		return role == "learner"
+		return role == "learner" || role == "tutor"
 	}
 	if arm == "elaccess" {
 		return role == "intern" || role == "company"

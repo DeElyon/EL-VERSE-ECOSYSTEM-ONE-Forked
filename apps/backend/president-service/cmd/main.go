@@ -507,7 +507,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	acc, err := s.presidentAccount(r.Context(), session.User.ID)
-	if err != nil || !acc.TOTPVerified || (acc.Role != "president" && acc.Role != "president_deputy") {
+	if err != nil || !acc.TOTPVerified || acc.Role != "president" {
 		http.Error(w, "Credentials or authenticator code were not accepted.", http.StatusUnauthorized)
 		return
 	}
@@ -547,7 +547,7 @@ func (s *server) setupTOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	acc, err := s.presidentAccount(r.Context(), session.User.ID)
-	if err != nil || (acc.Role != "president" && acc.Role != "president_deputy") || acc.TOTPVerified {
+	if err != nil || acc.Role != "president" || acc.TOTPVerified {
 		http.Error(w, "TOTP enrollment is unavailable for this account.", http.StatusForbidden)
 		return
 	}
@@ -595,7 +595,7 @@ func (s *server) verifyTOTPEnrollment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	acc, err := s.presidentAccount(r.Context(), session.User.ID)
-	if err != nil || (acc.Role != "president" && acc.Role != "president_deputy") || acc.TOTPVerified {
+	if err != nil || acc.Role != "president" || acc.TOTPVerified {
 		http.Error(w, "TOTP enrollment is unavailable for this account.", http.StatusForbidden)
 		return
 	}
@@ -795,7 +795,7 @@ func (s *server) arms(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "President authentication required.", http.StatusUnauthorized)
 		return
 	}
-	arms := []string{"elites", "elcoders", "elspace", "elaccess", "nexel"}
+	arms := []string{"elites", "elcoders", "elspace", "elaccess", "nexel", "crm", "business", "portal", "developer", "president"}
 	rows := make([]map[string]any, 0, len(arms))
 	for _, arm := range arms {
 		rows = append(rows, map[string]any{"arm": arm, "users": s.countRows(r.Context(), "user_roles", "select=user_id&arm=eq."+arm), "active_users": s.countRows(r.Context(), "user_roles", "select=user_id&arm=eq."+arm+"&status=eq.active"), "revenue_today": s.revenueByArm(r.Context(), arm, time.Now().UTC().Format("2006-01-02"))})
@@ -922,7 +922,7 @@ func (s *server) requirePresident(ctx context.Context, r *http.Request, w http.R
 		user, err := s.authUser(ctx, access.Value)
 		if err == nil {
 			acc, err := s.presidentAccount(ctx, user.ID)
-			if err == nil && acc.TOTPVerified && (acc.Role == "president" || acc.Role == "president_deputy") && ipAllowed(clientIP(r), acc.IPAllowlist) {
+			if err == nil && acc.TOTPVerified && acc.Role == "president" && ipAllowed(clientIP(r), acc.IPAllowlist) {
 				return user.ID, acc.Role, nil
 			}
 		}
@@ -936,7 +936,7 @@ func (s *server) requirePresident(ctx context.Context, r *http.Request, w http.R
 		return "", "", errors.New("session expired")
 	}
 	acc, err := s.presidentAccount(ctx, session.User.ID)
-	if err != nil || !acc.TOTPVerified || !ipAllowed(clientIP(r), acc.IPAllowlist) {
+	if err != nil || !acc.TOTPVerified || acc.Role != "president" || !ipAllowed(clientIP(r), acc.IPAllowlist) {
 		return "", "", errors.New("president account inactive")
 	}
 	if w != nil {
@@ -947,7 +947,7 @@ func (s *server) requirePresident(ctx context.Context, r *http.Request, w http.R
 
 func (s *server) isPresidentActive(ctx context.Context, userID string) bool {
 	acc, err := s.presidentAccount(ctx, userID)
-	return err == nil && acc.TOTPVerified
+	return err == nil && acc.TOTPVerified && acc.Role == "president"
 }
 
 func (s *server) passwordGrant(ctx context.Context, email, password string) (authSession, error) {

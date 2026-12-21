@@ -1,6 +1,6 @@
-# President service foundation
+# President service
 
-This service provides the President Handle's restricted authentication/session API, overview counts, arm summaries, and event history/SSE endpoints. It is a foundation; the remaining controls in the President specification are not implemented here yet.
+This service provides the President Handle's restricted authentication/session API, overview counts, ecosystem arm summaries, event history/SSE, recruitment review, agent controls, and promotion review endpoints. Only accounts provisioned with the `president` role can authenticate. The arm summary includes ELITES, ELCODERS, ELSPACE, ELACCESS, NEXEL, CRM, Business, Portal, Developer, and President scope.
 
 ## Configuration
 
@@ -13,5 +13,11 @@ Set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `PRESI
 - `POST /v1/president/auth/login`, `POST /logout`, `POST /refresh`, `GET /me`
 - `GET /v1/president/overview`, `/arms`
 - `GET /v1/president/events/history`, `/events/stream` (SSE; one-second REST polling of the database buffer)
+- `GET /v1/president/applications[/{id}]`, `POST /v1/president/applications/{id}/stage`, `/interviews`
+- `GET /v1/president/hiring/applications`, `POST /v1/president/hiring/applications/{id}/stage`, `/hiring/requests[/{id}/approve|reject]`
+- `GET /v1/president/agents`, `PATCH /v1/president/agents/{key}`, `GET /v1/president/agents/activity`
+- `GET /v1/president/promotions`, `POST /v1/president/promotions/{id}/approve|reject`
+- `GET /v1/president/elcoders/developer-applications`, `POST /v1/president/elcoders/developer-applications/{user}/approve|reject`
+- `GET /v1/president/elcoders/action-requests`, `POST /v1/president/elcoders/action-requests/{id}/approve|reject`
 
-All other President controls require additional backend handlers and must not be exposed as functional UI actions until those handlers exist.
+Other console sections remain informational placeholders until their backend handlers are implemented.

@@ -59,8 +59,9 @@ export function SiteNav() {
         </nav>
 
         <div className="nav-actions">
-          <Link className="nav-login" href="/learn">Log in</Link>
-          <Link className="btn btn-primary btn-learner btn-sm" href="/#apply">Apply to ELITES</Link>
+          <Link className="nav-login" href="/login">Log in</Link>
+          <Link className="nav-login" href="/register/tutor">Teach</Link>
+          <Link className="btn btn-primary btn-learner btn-sm" href="/register">Join as learner</Link>
         </div>
       </div>
     </header>

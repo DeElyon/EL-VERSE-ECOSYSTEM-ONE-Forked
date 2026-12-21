@@ -25,6 +25,8 @@ button { cursor:pointer; }
 .ph-top { height:62px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 28px;background:#0a0d13;position:sticky;top:0;z-index:3; }
 .ph-status { font:11px 'DM Mono',monospace;color:#7ce0ac;display:flex;align-items:center;gap:8px; }
 .ph-status:before { content:'';width:7px;height:7px;border-radius:50%;background:#22c55e;box-shadow:0 0 10px #22c55e; }
+.ph-status-offline { color:#ff9a9a; }
+.ph-status-offline:before { background:#ef4444;box-shadow:0 0 10px #ef4444; }
 .ph-clock,.ph-mono { font:11px 'DM Mono',monospace;color:#96a0af; }
 .ph-content { padding:30px; max-width:1500px; margin:auto; }
 .ph-title { display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:25px; }
@@ -42,6 +44,11 @@ button { cursor:pointer; }
 .ph-empty { padding:38px 18px;text-align:center;color:var(--muted);font-size:12px; }
 .ph-refresh { border:1px solid #5c4617;background:#1b160b;color:#ffd475;padding:8px 11px;font-size:11px; }
 .ph-error-banner { padding:12px 15px;border:1px solid #782d2d;background:#241012;color:#ffb3b3;font-size:12px;margin-bottom:14px; }
+.ph-data-list { display:grid; }
+.ph-data-row { display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;padding:15px 17px;border-bottom:1px solid #1b222d; }
+.ph-data-row div { display:grid;gap:6px;min-width:0; }
+.ph-data-row span { color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.06em; }
+.ph-data-row b { color:#e8ebf0;font:12px 'DM Mono',monospace;overflow-wrap:anywhere; }
 @media(max-width:900px){.ph-shell{grid-template-columns:1fr}.ph-sidebar{position:static;border-right:0;border-bottom:1px solid var(--line);padding:12px;gap:10px}.ph-nav{display:flex;overflow:auto}.ph-nav a{white-space:nowrap}.ph-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ph-content{padding:18px}.ph-event{grid-template-columns:100px 70px 1fr}.ph-event span:last-child{display:none}}
 @media(max-width:560px){.ph-top{padding:0 15px}.ph-grid{gap:8px}.ph-card{padding:13px}.ph-card strong{font-size:20px}.ph-title{align-items:flex-start;flex-direction:column}.ph-event{grid-template-columns:76px 1fr;gap:6px}.ph-event span:nth-child(2){display:none}.ph-event span:last-child{display:block;grid-column:2}}
 
