@@ -245,10 +245,26 @@ func login(w http.ResponseWriter, r *http.Request, c config, arm string) {
 		return
 	}
 	var active *roleRow
-	for i := range roles {
-		if roles[i].Status == "active" && (in.Role == "" || roles[i].Role == in.Role) {
-			active = &roles[i]
-			break
+	if arm == "elites" && in.Role == "" {
+		// A unified ELITES login chooses the highest available assigned role.
+		// No role is granted by this ordering; every candidate came from user_roles.
+		for _, preferred := range []string{"md_elites", "tutor", "learner"} {
+			for i := range roles {
+				if roles[i].Status == "active" && roles[i].Role == preferred {
+					active = &roles[i]
+					break
+				}
+			}
+			if active != nil {
+				break
+			}
+		}
+	} else {
+		for i := range roles {
+			if roles[i].Status == "active" && (in.Role == "" || roles[i].Role == in.Role) {
+				active = &roles[i]
+				break
+			}
 		}
 	}
 	// ELITES learners activate automatically after Supabase confirms their

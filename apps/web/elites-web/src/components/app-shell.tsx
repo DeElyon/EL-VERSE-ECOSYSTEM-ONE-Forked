@@ -25,6 +25,11 @@ export function AppShell({
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
+  async function signOut() {
+    await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:10000'}/v1/elites/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => undefined);
+    window.location.assign('/login');
+  }
+
   const isActive = (href: string) => {
     if (href === brandHref) return pathname === href;
     return pathname === href || pathname.startsWith(href + "/");
@@ -81,6 +86,7 @@ export function AppShell({
           </div>
           <div className="app-topbar-right">
             <Link className="btn btn-soft btn-sm" href="/">Public site</Link>
+            <button className="btn btn-soft btn-sm app-signout" type="button" onClick={() => void signOut()}>Sign out</button>
           </div>
         </header>
         <div className="app-content">{children}</div>

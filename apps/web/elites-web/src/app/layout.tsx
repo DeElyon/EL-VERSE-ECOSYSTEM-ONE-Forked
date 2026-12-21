@@ -27,7 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="apple-touch-icon" href="/icons/pwa-192.png" />
         <link rel="apple-touch-startup-image" href="/icons/pwa-512.png" />
       </head>
-      <body>{children}        <PwaClient appName="ELITES" installDisabled={false} />
+      <body>{children}<PwaClient appName="ELITES" installDisabled={false} installStyle="pill" />
       </body>
     </html>
   );
