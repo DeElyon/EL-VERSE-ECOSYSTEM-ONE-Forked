@@ -3,6 +3,22 @@
 -- President service, authenticated-encrypted, and verified through its setup
 -- flow; a short-lived authenticator code must never be stored in this table.
 
+CREATE TABLE IF NOT EXISTS public.president_accounts (
+  user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  role text NOT NULL CHECK (role IN ('president', 'president_deputy')),
+  totp_secret_ciphertext text CHECK (totp_secret_ciphertext IS NULL OR totp_secret_ciphertext LIKE 'v1:%'),
+  totp_verified boolean NOT NULL DEFAULT false,
+  ip_allowlist inet[] NOT NULL DEFAULT '{}',
+  created_by uuid REFERENCES auth.users(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_login_at timestamptz,
+  last_login_ip inet
+);
+
+ALTER TABLE public.president_accounts ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.president_accounts FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.president_accounts TO service_role;
+
 CREATE OR REPLACE FUNCTION public.provision_president_account_from_auth()
 RETURNS trigger
 LANGUAGE plpgsql
