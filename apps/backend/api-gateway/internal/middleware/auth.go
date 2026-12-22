@@ -51,6 +51,9 @@ func JWTMiddleware(jwtSecret string) fiber.Handler {
 			if strings.HasPrefix(path, "/v1/elites/") {
 				arm = "elites"
 			}
+			if strings.HasPrefix(path, "/v1/notifications/") {
+				arm = "elites"
+			}
 			if strings.HasPrefix(path, "/v1/elaccess/") {
 				arm = "elaccess"
 			}

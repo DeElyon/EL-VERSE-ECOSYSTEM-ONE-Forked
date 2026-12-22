@@ -85,6 +85,7 @@ export function AppShell({
             <p className="app-topbar-crumb">{brand}</p>
           </div>
           <div className="app-topbar-right">
+            <Link className="btn btn-soft btn-sm app-notifications-link" href="/learn/notifications" aria-label="Notifications">Notifications</Link>
             <Link className="btn btn-soft btn-sm" href="/">Public site</Link>
             <button className="btn btn-soft btn-sm app-signout" type="button" onClick={() => void signOut()}>Sign out</button>
           </div>

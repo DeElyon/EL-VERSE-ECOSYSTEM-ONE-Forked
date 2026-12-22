@@ -85,6 +85,38 @@ func TestListNotificationsRejectsAnotherUser(t *testing.T) {
 	}
 }
 
+func TestListMineUsesAuthenticatedSessionCookie(t *testing.T) {
+	listRequested := false
+	client := &http.Client{Timeout: time.Second, Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Path {
+		case "/auth/v1/user":
+			if r.Header.Get("Authorization") != "Bearer cookie-session-token" {
+				return nil, fmt.Errorf("unexpected auth header %q", r.Header.Get("Authorization"))
+			}
+			return jsonResponse(r, http.StatusOK, `{"id":"`+testUserID+`"}`), nil
+		case "/rest/v1/notifications":
+			listRequested = strings.Contains(r.URL.RawQuery, "user_id=eq."+testUserID)
+			return jsonResponse(r, http.StatusOK, `[]`), nil
+		default:
+			return nil, fmt.Errorf("unexpected backend request %s %s", r.Method, r.URL.Path)
+		}
+	})}
+	app := newApp(notificationService{supabaseURL: "https://supabase.test", anonKey: "anon", serviceKey: "service", client: client})
+	req, err := http.NewRequest(http.MethodGet, "/v1/notifications/me", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(&http.Cookie{Name: "elites_session", Value: "cookie-session-token"})
+	response, err := app.Test(req, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK || !listRequested {
+		t.Fatalf("status = %d, authenticated user's list requested = %v", response.StatusCode, listRequested)
+	}
+}
+
 func TestValidUUID(t *testing.T) {
 	if !validUUID(testUserID) || validUUID("attacker-selected") {
 		t.Fatal("UUID validation accepted an invalid identifier or rejected a valid one")

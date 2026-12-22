@@ -56,6 +56,7 @@ func newApp(s notificationService) *fiber.App {
 		return c.JSON(fiber.Map{"status": "ok", "service": "notification-service"})
 	})
 	app.Post("/v1/notifications", s.create)
+	app.Get("/v1/notifications/me", s.listMine)
 	app.Get("/v1/notifications/:user_id", s.list)
 	app.Patch("/v1/notifications/:id/read", s.markRead)
 	return app
@@ -89,6 +90,20 @@ func (s notificationService) list(c *fiber.Ctx) error {
 	if c.Params("user_id") != userID {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "You can only view your notifications"})
 	}
+	return s.listForUser(c, userID)
+}
+
+// listMine derives the account from the validated Supabase session so the
+// client never chooses which user's notifications to query.
+func (s notificationService) listMine(c *fiber.Ctx) error {
+	userID, err := s.userID(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Authentication required"})
+	}
+	return s.listForUser(c, userID)
+}
+
+func (s notificationService) listForUser(c *fiber.Ctx, userID string) error {
 	query := "notifications?select=id,user_id,title,body,read,created_at&user_id=eq." + url.QueryEscape(userID) + "&order=created_at.desc&limit=100"
 	var rows []Notification
 	if err := s.db(http.MethodGet, query, nil, "", &rows); err != nil {
@@ -120,15 +135,23 @@ func (s notificationService) markRead(c *fiber.Ctx) error {
 func (s notificationService) userID(c *fiber.Ctx) (string, error) {
 	const prefix = "Bearer "
 	authorization := c.Get(fiber.HeaderAuthorization)
-	if !strings.HasPrefix(authorization, prefix) || len(authorization) <= len(prefix) {
-		return "", errors.New("bearer token required")
+	token := ""
+	if strings.HasPrefix(authorization, prefix) && len(authorization) > len(prefix) {
+		token = strings.TrimSpace(strings.TrimPrefix(authorization, prefix))
+	} else {
+		// Browser sessions are HttpOnly cookies, so the app cannot expose them
+		// to JavaScript merely to call this API.
+		token = c.Cookies("elites_session")
+	}
+	if token == "" {
+		return "", errors.New("authenticated session required")
 	}
 	request, err := http.NewRequest(http.MethodGet, s.supabaseURL+"/auth/v1/user", nil)
 	if err != nil {
 		return "", err
 	}
 	request.Header.Set("apikey", s.anonKey)
-	request.Header.Set(fiber.HeaderAuthorization, authorization)
+	request.Header.Set(fiber.HeaderAuthorization, "Bearer "+token)
 	response, err := s.client.Do(request)
 	if err != nil {
 		return "", err

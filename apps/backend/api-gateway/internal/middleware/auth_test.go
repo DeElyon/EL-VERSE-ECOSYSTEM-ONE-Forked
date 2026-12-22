@@ -81,3 +81,15 @@ func TestPublicAndArmRoutesWithoutGatewayJWT(t *testing.T) {
 		t.Fatalf("Supabase arm bearer should reach the arm service, got %d", resp.StatusCode)
 	}
 }
+
+func TestNotificationCookieUsesELITESSession(t *testing.T) {
+	app := fiber.New()
+	app.Use(JWTMiddleware(""))
+	app.Get("/v1/notifications/me", func(c *fiber.Ctx) error { return c.SendString("ok") })
+	req := httptest.NewRequest(http.MethodGet, "/v1/notifications/me", nil)
+	req.AddCookie(&http.Cookie{Name: "elites_session", Value: "supabase-session"})
+	resp, err := app.Test(req)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("authenticated notification request status = %v, want 200 (err %v)", resp.StatusCode, err)
+	}
+}
