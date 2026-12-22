@@ -22,7 +22,8 @@ async def create_support_ticket(
         finally:
             await conn.close()
     except Exception:
-        return {"ticket_id": "ticket-mock-123", "status": "open"}
+        # Never tell the assistant or user that a ticket exists when storage failed.
+        return {"status": "failed", "error": "Support ticket service is unavailable."}
 
 registry.register(ToolDefinition(
     name="create_support_ticket",

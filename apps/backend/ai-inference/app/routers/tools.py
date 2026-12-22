@@ -5,7 +5,7 @@ from app.config import settings
 router = APIRouter()
 
 def verify_internal_key(x_internal_key: str = Header(...)):
-    if x_internal_key != settings.internal_api_key:
+    if not settings.internal_api_key or x_internal_key != settings.internal_api_key:
         raise HTTPException(status_code=401, detail="Invalid internal key")
 
 @router.get("/tools/{persona}", dependencies=[Depends(verify_internal_key)])

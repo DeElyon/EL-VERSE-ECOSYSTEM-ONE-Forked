@@ -16,6 +16,11 @@ func JWTMiddleware(jwtSecret string) fiber.Handler {
 			strings.HasPrefix(path, "/v1/auth/register") ||
 			strings.HasPrefix(path, "/v1/elcoders/auth/") ||
 			strings.HasPrefix(path, "/v1/elcoders/leads/") ||
+			strings.HasPrefix(path, "/v1/elcoders/careers/postings") ||
+			path == "/v1/elcoders/careers/parse-resume" ||
+			path == "/v1/elcoders/careers/upload-resume" ||
+			path == "/v1/elcoders/careers/apply" ||
+			strings.HasPrefix(path, "/v1/elcoders/careers/status/") ||
 			strings.HasPrefix(path, "/v1/elspace/auth/") ||
 			strings.HasPrefix(path, "/v1/elites/auth/") ||
 			strings.HasPrefix(path, "/v1/elaccess/auth/") ||

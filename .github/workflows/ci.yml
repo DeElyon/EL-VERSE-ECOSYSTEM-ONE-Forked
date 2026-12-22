@@ -2,15 +2,48 @@ name: CI
 on: [pull_request, push]
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - uses: pnpm/action-setup@v4
+        with:
+          version: 10.30.3
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
   security:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - uses: pnpm/action-setup@v4
-      - run: pnpm audit --audit-level=high || true
+        with:
+          version: 10.30.3
+      - run: pnpm audit --audit-level=high
+  backend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+      - name: Test all Go services
+        run: |
+          for module_file in apps/backend/*/go.mod; do
+            service_dir="${module_file%/go.mod}"
+            echo "Testing ${service_dir}"
+            (cd "${service_dir}" && go test ./...)
+          done
+  ai-inference:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile AI service modules
+        run: python -m compileall -q apps/backend/ai-inference/app

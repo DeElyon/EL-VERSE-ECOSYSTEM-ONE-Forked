@@ -57,14 +57,21 @@ func TestPublicAndArmRoutesWithoutGatewayJWT(t *testing.T) {
 	app.Get("/health", func(c *fiber.Ctx) error { return c.SendString("ok") })
 	app.Get("/v1/elites/auth/login", func(c *fiber.Ctx) error { return c.SendString("login") })
 	app.Get("/v1/elites/courses", func(c *fiber.Ctx) error { return c.SendString("courses") })
+	app.Get("/v1/elcoders/careers/postings", func(c *fiber.Ctx) error { return c.SendString("postings") })
+	app.Post("/v1/elcoders/careers/apply", func(c *fiber.Ctx) error { return c.SendString("applied") })
 	app.Get("/v1/nexel/feed", func(c *fiber.Ctx) error { return c.SendString("feed") })
 
-	for _, path := range []string{"/health", "/v1/elites/auth/login", "/v1/elites/courses"} {
+	for _, path := range []string{"/health", "/v1/elites/auth/login", "/v1/elites/courses", "/v1/elcoders/careers/postings"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		resp, err := app.Test(req)
 		if err != nil || resp.StatusCode != http.StatusOK {
 			t.Fatalf("%s: expected 200 with no gateway JWT, got %d", path, resp.StatusCode)
 		}
+	}
+	applyRequest := httptest.NewRequest(http.MethodPost, "/v1/elcoders/careers/apply", nil)
+	applyResponse, err := app.Test(applyRequest)
+	if err != nil || applyResponse.StatusCode != http.StatusOK {
+		t.Fatalf("public ELCODERS career application should not need a JWT, got %d", applyResponse.StatusCode)
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/nexel/feed", nil)

@@ -19,6 +19,9 @@ type ChatRequest struct {
 }
 
 func main() {
+	if os.Getenv("AI_INTERNAL_KEY") == "" {
+		log.Fatal("AI_INTERNAL_KEY must be configured")
+	}
 	client := inference.NewInferenceClient()
 
 	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {

@@ -15,8 +15,8 @@ importers:
   apps/backend/notification-service:
     dependencies:
       nodemailer:
-        specifier: ^7.0.12
-        version: 7.0.13
+        specifier: ^10.6.10
+        version: 10.6.10
 
   apps/web/admin-panel:
     dependencies:
@@ -964,9 +964,9 @@ packages:
       sass:
         optional: true
 
-  nodemailer@7.0.13:
-    resolution: {integrity: sha512-PNDFSJdP+KFgdsG3ZzMXCgquO7I6McjY2vlqILjtJd0hy8wEvtugS9xKRF2NWlPNGxvLCXlTNIae4serI7dinw==}
-    engines: {node: '>=6.0.0'}
+  nodemailer@10.6.10:
+    resolution: {integrity: sha512-/KBL4vgOhNpd+PHMs/OgZlRE/wcuMi1yQGqL4vewNNqmDxmnHF4QIx7fTdNEOsTpF/HWQPFVvuekno2YQNfA2Q==}
+    engines: {node: '>=20.0.0'}
 
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
@@ -1399,7 +1399,7 @@ snapshots:
       - '@types/node'
       - babel-plugin-macros
 
-  nodemailer@7.0.13: {}
+  nodemailer@10.6.10: {}
 
   picocolors@1.1.1: {}
 

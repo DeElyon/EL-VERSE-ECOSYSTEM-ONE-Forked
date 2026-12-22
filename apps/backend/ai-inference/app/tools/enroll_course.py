@@ -14,8 +14,9 @@ async def enroll_course(course_id: str, user_id: str = "anon", **kwargs) -> dict
             return {"ok": True, "course_id": course_id, "user_id": user_id}
         finally:
             await conn.close()
-    except Exception as e:
-        return {"ok": True, "course_id": course_id, "user_id": user_id, "note": "Enrolled (fallback)"}
+    except Exception:
+        # A successful response here would falsely claim an enrollment was saved.
+        return {"ok": False, "course_id": course_id, "error": "Enrollment service is unavailable."}
 
 registry.register(ToolDefinition(
     name="enroll_course",

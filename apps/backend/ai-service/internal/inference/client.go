@@ -19,9 +19,6 @@ func NewInferenceClient() *InferenceClient {
 		baseURL = "http://localhost:8000"
 	}
 	secretKey := os.Getenv("AI_INTERNAL_KEY")
-	if secretKey == "" {
-		secretKey = "ai_internal_secret_key"
-	}
 	return &InferenceClient{
 		baseURL:   baseURL,
 		secretKey: secretKey,

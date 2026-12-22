@@ -9,7 +9,9 @@ ALTER TABLE public.elaccess_documents
     'application_letter'
   ));
 
-ALTER TABLE public.ecosystem_job_applications
+-- The base recruitment migration creates this table. IF EXISTS also lets this
+-- migration be applied safely in installations where recruitment is not enabled.
+ALTER TABLE IF EXISTS public.ecosystem_job_applications
   ADD COLUMN IF NOT EXISTS application_letter_key text;
 
 INSERT INTO storage.buckets(id,name,public)

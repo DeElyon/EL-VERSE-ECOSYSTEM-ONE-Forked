@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS public.ecosystem_job_applications (
   full_name text NOT NULL, email text NOT NULL, phone text, country text, city text,
   primary_stack text NOT NULL DEFAULT '', seniority_claimed text NOT NULL CHECK(seniority_claimed IN ('intern','junior','mid','senior','lead','principal')),
   years_experience integer CHECK(years_experience IS NULL OR years_experience BETWEEN 0 AND 60),
-  github_url text, portfolio_url text, linkedin_url text, resume_key text NOT NULL, resume_text text,
+  github_url text, portfolio_url text, linkedin_url text, resume_key text NOT NULL, application_letter_key text, resume_text text,
   cover_letter_text text, salary_expectation numeric(12,2), salary_currency text NOT NULL DEFAULT 'NGN',
   stage text NOT NULL DEFAULT 'applied' CHECK(stage IN ('applied','screening','initial_interview','technical_assessment','final_interview','offer','hired','offer_declined','rejected','withdrawn')),
   assigned_reviewer_id uuid REFERENCES auth.users(id), assigned_interviewer_id uuid REFERENCES auth.users(id),
