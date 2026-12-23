@@ -73,7 +73,7 @@ export function SplitForm({
   indicatorActiveColor = '#fff', indicatorInactiveColor = 'rgba(255,255,255,.5)',
   formTitleColor = '#1f2937', labelColor = '#4b5563', inputBgColor = '#f9fafb',
   inputFocusBgColor = '#fff', inputFocusRingColor, buttonBgColor, buttonTextColor = '#fff',
-  className = '', forgotHref = '/forgot-password',
+  className = '', forgotHref = '#',
 }: SplitFormProps) {
   const identity = brands[brand];
   const slideshow = images?.length ? images : brand === 'elcoders' ? [
@@ -88,17 +88,16 @@ export function SplitForm({
   const submit = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); onSubmit?.({ email, password, remember }); };
   return <main className="ev-split-wrap" style={{ '--ev-accent': identity.accent } as React.CSSProperties}>
     <section className={`ev-split-card ${className}`} style={{ maxWidth, height, backgroundColor }}>
-      <div className="ev-split-visual" style={{ backgroundColor: leftPanelBgColor, color: leftPanelTextColor }}>
+      <div className="ev-split-visual" style={{ backgroundColor: leftPanelBgColor, color: leftPanelTextColor }} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
         <img key={imageIndex} src={slideshow[imageIndex]} alt="Abstract" className="ev-split-photo" style={{ opacity: imageOpacity, transform: `scale(${hover ? imageScale : 1})` }} />
         <div className="ev-split-visual-copy"><span className="ev-split-brand">{identity.name}</span><h2>{title ?? (brand === 'elcoders' ? 'Welcome Back.' : identity.title)}</h2><p style={{ color: leftPanelSubtitleColor }}>{subtitle ?? (brand === 'elcoders' ? 'Design is intelligence made visible.' : identity.subtitle)}</p></div>
         <div className="ev-split-indicators">{slideshow.map((_, index) => <span key={index} style={{ backgroundColor: index === imageIndex ? indicatorActiveColor : indicatorInactiveColor }} />)}</div>
-        <button className="ev-split-image-hover" type="button" aria-label="Preview background image" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} />
       </div>
       <div className="ev-split-form-pane">
         <div className="ev-split-form-inner"><span className="ev-split-mobile-brand">{identity.name}</span><h3 style={{ color: formTitleColor }}>{formTitle}</h3>
           <form onSubmit={submit}>
-            <label className="ev-split-field"><span style={{ color: labelColor }}>{emailLabel}</span><input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required style={{ backgroundColor: inputBgColor, '--ev-focus-color': inputFocusRingColor ?? identity.accent } as React.CSSProperties} /></label>
-            <label className="ev-split-field"><span style={{ color: labelColor }}>{passwordLabel}</span><input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required style={{ backgroundColor: inputBgColor, '--ev-focus-color': inputFocusRingColor ?? identity.accent } as React.CSSProperties} /></label>
+            <label className="ev-split-field"><span style={{ color: labelColor }}>{emailLabel}</span><input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required style={{ backgroundColor: inputBgColor, '--ev-focus-color': inputFocusRingColor ?? identity.accent, '--ev-focus-bg': inputFocusBgColor } as React.CSSProperties} /></label>
+            <label className="ev-split-field"><span style={{ color: labelColor }}>{passwordLabel}</span><input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required style={{ backgroundColor: inputBgColor, '--ev-focus-color': inputFocusRingColor ?? identity.accent, '--ev-focus-bg': inputFocusBgColor } as React.CSSProperties} /></label>
             <div className="ev-split-options"><label><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)}/><span>{rememberText}</span></label><Link href={forgotHref}>{forgotText}</Link></div>
             <button className="ev-split-submit" type="submit" style={{ backgroundColor: buttonBgColor ?? (brand === 'elcoders' ? '#000000' : identity.accent), color: buttonTextColor }}>{buttonText}</button>
           </form>
