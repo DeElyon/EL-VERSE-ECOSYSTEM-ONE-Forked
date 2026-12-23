@@ -3,5 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "main": "index.tsx",
-  "types": "index.tsx"
+  "types": "index.tsx",
+  "dependencies": {
+    "framer-motion": "^15.0.3"
+  }
 }

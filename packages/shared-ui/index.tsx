@@ -68,3 +68,5 @@ export function Badge({ label, color = '#10B981' }: { label: string; color?: str
     </span>
   );
 }
+export { EcosystemNotFound, SplitForm } from './components/ecosystem-pages';
+export type { EcosystemBrand, SplitFormProps } from './components/ecosystem-pages';
